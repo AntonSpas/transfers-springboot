@@ -1,6 +1,6 @@
 # AI_CONTEXT — контекст проекта transfers-springboot
 
-Актуальность: на 2026-11-28, «все три сервиса реализованы, выполнены доработки надёжности (решения 57–68): повторы и видимость в notification-service, «парковка» и очистка outbox, предел добивания `PENDING`, точность суммы, `GET /accounts`; `mvn verify` зелёный после этапа 7 (подтвердил автор), ручная проверка доработок по чек-листам README не пройдена».
+Актуальность: на 2026-11-29, «все три сервиса реализованы, выполнены доработки надёжности (решения 57–68) и отмечена пройденной их ручная проверка; добавлены OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), для них `mvn verify` и ручная проверка ещё не выполнялись».
 
 ---
 
@@ -29,6 +29,7 @@
 | Кэш | Redis 8 (`redis:8.10-alpine`): контейнер в Compose есть, **transfer-service его не использует** (убран из `pom.xml` и `application.yml`); вернётся для лимитов переводов на пользователя после outbox и Kafka |
 | Образы приложений | сборка `maven:3.9-eclipse-temurin-21`, запуск `eclipse-temurin:21-jre` |
 | Тесты | JUnit 5, Testcontainers (через `spring-boot-testcontainers`, `@ServiceConnection`) |
+| Описание API | springdoc `springdoc-openapi-starter-webmvc-ui` 2.10.0 (версия в корневом `pom.xml`, свойство `springdoc.version`; для Boot 4 нужна ветка 3.x) |
 | Метрики | Actuator + Micrometer Prometheus; включены виртуальные потоки (`spring.threads.virtual.enabled=true`) |
 
 Репозиторий: https://github.com/AntonSpas/transfers-springboot
@@ -153,6 +154,14 @@ notification-service: потребление `TransferCompleted/Failed`, зап�
 |---|---|---|
 | `POST /internal/notifications/{id}/retry` | вернуть `FAILED` в очередь | 200 `{id, status}`; 404 `NOTIFICATION_NOT_FOUND`; 409 `NOTIFICATION_NOT_FAILED` |
 | `POST /internal/notifications/retry-failed?limit=100` | вернуть до `limit` (1..1000) самых старых `FAILED` | 200 `{requeued}`; 400 `INVALID_LIMIT` |
+
+### OpenAPI и Swagger UI (реализовано)
+
+- account-service и transfer-service: `/swagger-ui.html`, `/v3/api-docs` (и `.yaml`), без токена. У notification-service публичного API нет.
+- `config/OpenApiConfig`: заголовок и схема `bearerAuth`. Требование токена (`@SecurityRequirement`) и ответы с ошибками (`@ApiResponse` со схемой `ApiError`) указаны на контроллерах.
+- Новый эндпоинт или код ошибки описывается там же. Если у метода есть `@ApiResponse` для ошибки, успешный ответ тоже нужно объявить явно, иначе он пропадёт из описания; ответ с ошибкой без `content` получил бы схему успешного ответа.
+- `application.yml`, блок `springdoc`: `/internal/**` исключён, `override-with-generic-response: false`, выключатель `API_DOCS_ENABLED` (по умолчанию `true`).
+- Тесты: `config/OpenApiTest` (состав описания, доступ без токена), `config/ApiDocsSwitchTest` (выключатель, без Spring-контекста).
 
 ## 5. Структура БД
 
@@ -283,6 +292,7 @@ transfers-springboot/
 - [x] Доработки надёжности, этапы 1–8 (решения 57–68): повторы потребителя и видимость, dispatcher с арендой, повторы и ручная повторная отправка, «парковка» и очистка outbox, `event-id` в контракте, предел добивания `PENDING`, таймаут 8 с, точность суммы, `GET /accounts`, Compose и документация. Тесты написаны вместе с этапами.
 - [x] `mvn verify` зелёный по всему проекту после этапов 5 и 7 (подтвердил автор).
 - [x] Ручная проверка доработок по чек-листам из README.
+- [x] OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), витрина в начале README. Тесты написаны.
 
 Не сделано: реальный канал отправки уведомлений (email, push), повторная обработка сообщений из DLT, лимиты переводов на пользователя на Redis, дашборд метрик, нагрузочные тесты, Kubernetes.
 
@@ -294,6 +304,7 @@ transfers-springboot/
 4. ~~Outbox + Kafka producer в transfer-service~~ — реализовано (см. «transfer-service: outbox и публикация в Kafka»).
 5. ~~notification-service~~ — реализовано (см. «Статус» и решения 46–56).
 6. ~~Доработки надёжности~~ — реализовано (см. «Статус» и решения 57–68).
+7. ~~OpenAPI, Swagger UI и витрина в README~~ — реализовано (решения 69–70).
 
 Возможные дальнейшие улучшения:
 

@@ -91,6 +91,8 @@ services:
       # хостовые пути из .env (для запуска из IDE) в контейнер не попадают.
       JWT_PRIVATE_KEY_PATH: /keys/private.pem
       JWT_PUBLIC_KEY_PATH: /keys/public.pem
+      # Swagger UI и описание API (/swagger-ui.html, /v3/api-docs); false убирает оба
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
     volumes: ["./keys:/keys:ro"]
 
   transfer-service:
@@ -118,6 +120,8 @@ services:
       # Публикация outbox в Kafka (планировщик и создание топика transfers.events.v1); false отключает её,
       # события при этом копятся в outbox_events (интервал, размер партии и таймаут — в application.yml)
       OUTBOX_ENABLED: ${OUTBOX_ENABLED:-true}
+      # Swagger UI и описание API (/swagger-ui.html, /v3/api-docs); false убирает оба
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
     # монтируется один файл: закрытого ключа в контейнере этого сервиса нет и быть не должно
     volumes: ["./keys/public.pem:/keys/public.pem:ro"]
 
