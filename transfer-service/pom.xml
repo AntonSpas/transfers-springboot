@@ -48,6 +48,11 @@
             <groupId>io.moneyflow</groupId>
             <artifactId>events-contract</artifactId>
         </dependency>
+        <!-- Описание публичного API (OpenAPI) и Swagger UI -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
         <!-- Flyway: для PostgreSQL нужны оба артефакта -->
         <dependency>
             <groupId>org.flywaydb</groupId>

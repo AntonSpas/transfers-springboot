@@ -1,26 +1,40 @@
 # transfers-springboot
 
+[![CI](https://github.com/AntonSpas/transfers-springboot/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonSpas/transfers-springboot/actions/workflows/ci.yml)
+
 Мини-платёжное ядро на Spring Boot: счета, идемпотентные переводы между ними и уведомления о результате.
 Учебный проект для отработки микросервисной архитектуры, согласованности данных и тестирования на реальных зависимостях.
 
-Репозиторий: https://github.com/AntonSpas/transfers-springboot
+Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Apache Kafka · Testcontainers · Docker Compose
+
+Репозиторий: https://github.com/AntonSpas/transfers-springboot · [Попробовать в Swagger UI](#попробовать-в-swagger-ui)
+
+## Что здесь интересного
+
+| Проблема | Как решена | [Решения](docs/decisions.md) |
+|---|---|---|
+| Повтор запроса не должен списать деньги дважды | Идемпотентность на четырёх уровнях: перевод клиента, вызов account-service по `transferId`, пополнение, обработка события в notification-service | 4, 13, 33, 47 |
+| Параллельные операции над деньгами | Баланс и проводки меняются одной транзакцией, счета блокируются в порядке id (без взаимных блокировок), ожидание блокировки ограничено; проводки неизменяемы | 5, 7, 14 |
+| Событие не должно потеряться между БД и Kafka | Transactional outbox: событие пишется вместе с переводом, отправляется отдельно, доставка at-least-once | 6, 38–41 |
+| Ответ account-service потерян: деньги могли уйти | Перевод остаётся `PENDING`, фоновая задача повторяет вызов с тем же `transferId`; после предела нужен разбор человеком, автоматического `FAILED` нет | 35, 64 |
+| Одно плохое сообщение или сбой не должны останавливать поток | Повторы и DLT у потребителя, «парковка» событий outbox, повторы отправки уведомлений; всё видно в метриках | 57–62 |
+| Тесты на настоящих зависимостях | PostgreSQL и Kafka в Testcontainers, в том числе тесты на гонки; CI на каждый pull request | 20, 44, 56 |
 
 ## Архитектура
 
+```mermaid
+flowchart LR
+    C([Клиент])
+    A["account-service<br/>пользователи, счета, проводки, выдача JWT"]
+    T["transfer-service<br/>переводы, outbox"]
+    K[("Kafka<br/>transfers.events.v1")]
+    N["notification-service<br/>уведомления"]
+    C -->|JWT| A
+    C -->|JWT| T
+    T -->|"REST /internal"| A
+    T -->|события| K
+    K --> N
 ```
-Клиент ──JWT──▶ transfer-service ──REST──▶ account-service
-                     │  (transfers, outbox)      (users, accounts, проводки, выдача JWT)
-                     └──Kafka: transfers.events.v1──▶ notification-service
-```
-
-| Модуль | Назначение | БД | Порт (хост) |
-|---|---|---|---|
-| `account-service` | счета, проводки, пользователи, выдача JWT | `account_db` | 8081 |
-| `transfer-service` | приём переводов, идемпотентность, outbox, публикация событий | `transfer_db` | 8082 |
-| `notification-service` | потребление событий, создание уведомлений | `notification_db` | 8083 |
-| `events-contract` | общий контракт событий Kafka (только records и константы) | — | — |
-
-Инфраструктура: PostgreSQL 17 (один контейнер, три базы, у каждого сервиса своя роль и доступ только к своей базе), Apache Kafka 4.1 (KRaft), Redis 8. transfer-service Redis не использует; он понадобится позже для лимитов переводов на пользователя.
 
 ## Требования
 
@@ -60,9 +74,30 @@ curl http://localhost:8083/actuator/health
 
 Порт хоста 8081 один: если контейнер account-service запущен, то `mvn spring-boot:run` на этом же порту не стартует. Остановите контейнер или задайте другой порт: `SERVER_PORT=8091`.
 
+## Попробовать в Swagger UI
+
+Запустите всё в контейнерах (шаги 0 и 3b выше). Описание API генерируется из кода (OpenAPI):
+
+| Сервис | Swagger UI | Описание в JSON |
+|---|---|---|
+| account-service | http://localhost:8081/swagger-ui.html | http://localhost:8081/v3/api-docs |
+| transfer-service | http://localhost:8082/swagger-ui.html | http://localhost:8082/v3/api-docs |
+
+Сценарий (кнопка **Try it out** у каждого метода):
+
+1. В account-service вызовите `POST /auth/register` дважды: для отправителя и получателя. Сохраните оба `accessToken`.
+2. Нажмите **Authorize**, вставьте токен получателя (без слова `Bearer`), создайте счёт `POST /accounts` с `{"currency": "RUB"}` и скопируйте его `id`.
+3. В том же окне выйдите (**Logout**), авторизуйтесь токеном отправителя, создайте второй счёт и пополните его: `POST /accounts/{id}/deposits`, в `Idempotency-Key` любая новая строка.
+4. В transfer-service нажмите **Authorize** с токеном отправителя и выполните `POST /transfers` с новым `Idempotency-Key`: ответ 201 и `COMPLETED`.
+5. Повторите тот же запрос с тем же ключом: 200 и тот же `id`, деньги повторно не списываются.
+6. Отправка уведомления получателю видна в логе: `docker compose logs notification-service`.
+
+Токен живёт 15 минут, после этого войдите снова через `POST /auth/login`. Описание и страница открыты без токена;
+`API_DOCS_ENABLED=false` отключает их (например, если сервисы доступны посторонним). Внутренние пути `/internal/**` в описание не входят.
+
 ## account-service
 
-Владелец балансов и проводок, выдаёт JWT. Все эндпоинты, кроме `/auth/*` и health, требуют `Authorization: Bearer <token>`.
+Владелец балансов и проводок, выдаёт JWT. Все эндпоинты, кроме `/auth/*`, health, prometheus и описания API ([Swagger UI](#попробовать-в-swagger-ui)), требуют `Authorization: Bearer <token>`.
 
 | Метод и путь | Назначение |
 |---|---|
@@ -109,7 +144,7 @@ curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $TOKEN" -H 'Co
 
 ## transfer-service
 
-Публичное API переводов. Проверяет JWT только по **публичному** ключу, хранит переводы и статусы, вызывает account-service (`POST /internal/transfers`), добивает зависшие переводы, пишет события в outbox и публикует их в Kafka. Все эндпоинты, кроме health и prometheus, требуют `Authorization: Bearer <token>` (токен выдаёт account-service). Инициатор перевода это `sub` токена, в теле запроса его нет.
+Публичное API переводов. Проверяет JWT только по **публичному** ключу, хранит переводы и статусы, вызывает account-service (`POST /internal/transfers`), добивает зависшие переводы, пишет события в outbox и публикует их в Kafka. Все эндпоинты, кроме health, prometheus и описания API ([Swagger UI](#попробовать-в-swagger-ui)), требуют `Authorization: Bearer <token>` (токен выдаёт account-service). Инициатор перевода это `sub` токена, в теле запроса его нет.
 
 | Метод и путь | Назначение |
 |---|---|
@@ -340,6 +375,7 @@ curl -i -X POST localhost:8083/internal/notifications/$ID/retry -H 'X-Internal-T
 - [x] notification-service: потребитель событий, защита от дублей (`UNIQUE (source_event_id)`), повторы и DLT, dispatcher с заменяемым каналом, тесты на Testcontainers с Kafka
 - [x] Доработки надёжности: видимость и повторы в notification-service, «парковка» и очистка outbox, предел добивания `PENDING`, точность суммы, `GET /accounts` (решения 57–68)
 - [x] Ручная проверка доработок по чек-листам выше
+- [x] OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70)
 
 Возможные дальнейшие улучшения: лимиты переводов на Redis, дашборд метрик и нагрузочный тест, кэш баланса, двойная запись (ledger), возврат перевода и комиссии, выписка с фильтрами, конвертация валют, холд и подтверждение, Kubernetes.
 

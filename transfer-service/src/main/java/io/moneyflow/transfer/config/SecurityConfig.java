@@ -11,7 +11,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Публичное API требует JWT (Bearer), выданный account-service. Открыты только health-проверки и метрики.
+ * Публичное API требует JWT (Bearer), выданный account-service. Открыты только health-проверки, метрики
+ * и описание API (OpenAPI, Swagger UI).
  * Ответы 401/403 отдаёт {@link ApiErrorSecurityHandler} в формате ApiError.
  *
  * <p>Декодер передаётся в цепочку явно, поэтому он создаётся при старте приложения: без валидного
@@ -37,6 +38,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // /actuator/prometheus открыт только пока сервис доступен лишь во внутренней сети
                         .requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
+                        // описание API и Swagger UI; выключаются свойством API_DOCS_ENABLED (тогда здесь будет 404)
+                        .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml",
+                                "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         .jwt(jwt -> jwt

@@ -27,6 +27,20 @@ spring:
     hibernate:
       ddl-auto: validate
 
+# Описание публичного API и Swagger UI (/swagger-ui.html, /v3/api-docs). Открыты без токена.
+springdoc:
+  api-docs:
+    # Один выключатель на описание и страницу: API_DOCS_ENABLED=false убирает оба (например, вне демо).
+    enabled: ${API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:true}
+  # Служебные вызовы между сервисами в публичное описание не входят.
+  paths-to-exclude: /internal/**
+  default-produces-media-type: application/json
+  # Ошибки перечислены у эндпоинтов явно: автоматические ответы из обработчика исключений
+  # приписали бы каждому эндпоинту все коды сразу.
+  override-with-generic-response: false
+
 app:
   internal:
     # Общий секрет сервисов для /internal/** (заголовок X-Internal-Token).
