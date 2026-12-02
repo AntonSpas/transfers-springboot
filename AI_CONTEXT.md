@@ -1,6 +1,6 @@
 # AI_CONTEXT — контекст проекта transfers-springboot
 
-Актуальность: на 2026-11-29, «все три сервиса реализованы, выполнены доработки надёжности (решения 57–68) и отмечена пройденной их ручная проверка; добавлены OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), для них `mvn verify` и ручная проверка ещё не выполнялись».
+Актуальность: на 2026-12-01, «все три сервиса реализованы, выполнены доработки надёжности (решения 57–68) и отмечена пройденной их ручная проверка; добавлены OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), для них `mvn verify` и ручная проверка ещё не выполнялись; добавлены Prometheus, алерты и метрика `outbox.pending` (решения 71–74), проверку подтвердил автор; добавлены Grafana и дашборд (решения 75–77), работу дашборда подтвердил автор; добавлены сценарии k6 (решения 78–79), автор провёл базовый замер (решение 80), результат `mvn verify` после этих изменений не сообщался».
 
 ---
 
@@ -191,11 +191,15 @@ notification-service: потребление `TransferCompleted/Failed`, зап�
 transfers-springboot/
 ├── pom.xml                         # родительский, Boot 3.5.16, модули
 ├── Dockerfile                      # один на все сервисы, ARG MODULE
-├── docker-compose.yml              # инфраструктура + сервисы (профиль apps)
+├── docker-compose.yml              # инфраструктура + сервисы (профиль apps) + Prometheus и Grafana (профиль monitoring), k6 (профиль load)
 ├── .env.example  .gitignore  .dockerignore  .gitattributes
 ├── AI_CONTEXT.md  README.md  docs/decisions.md
-├── .github/workflows/ci.yml        # mvn -B verify
+├── .github/workflows/ci.yml        # mvn -B verify; проверка Compose, promtool check config и test rules, k6 inspect
 ├── docker/postgres-init/00_init_databases.sh
+├── docker/monitoring/prometheus/   # prometheus.yml, alerts.yml, alerts.test.yml
+├── docker/monitoring/grafana/      # provisioning (источник, провайдер дашбордов), dashboards/transfers.json
+├── load/                           # k6: пять сценариев и lib/ (параметры, подготовка, операции, итог)
+├── docs/load-testing.md            # порядок замеров и результаты
 ├── scripts/gen-keys.sh
 ├── events-contract/                # Topics, EventTypes, TransferCompletedEvent, TransferFailedEvent
 ├── account-service/                # см. ниже
@@ -221,9 +225,9 @@ transfers-springboot/
 
 Тесты transfer-service: `support/` (`IntegrationTestBase` с `account-service.retry-backoff=0ms` и выключенным добиванием, `PostgresTestConfig`, `JwtTestConfig`, `TestTokens`, `AccountMock` на `MockRestServiceServer` с `@Primary` `RestClient`, `AccountMockTestConfig`), быстрые тесты (`TransferTest`, `KeyedLockTest`, `TransferServiceTest`, `TransferServiceGetTest`, `PendingRetryPropertiesTest`, `PendingRetrySchedulingTest`, конфигурация JWT и клиента, обработчики ошибок), интеграционные (`TransferRepositoryTest`, `TransferProcessorTest`, `TransferProcessorIntegrationTest`, `TransferCreateApiTest`, `TransferIdempotencyApiTest`, `TransferGetApiTest`, `TransferRaceApiTest`, `PendingTransferRetrierIntegrationTest`, `TransferRetryStateTest`, `SecurityConfigTest`, `JwtKeyStartupTest`). Ожидания `MockRestServiceServer` регистрируются до первого запроса. Ожидаемые `ERROR` в логах тестов, провоцирующих ошибки, не подавляются.
 
-Тесты outbox (transfer-service): `outbox/` — `OutboxEventTest`, `OutboxPropertiesTest`, `OutboxSchedulingTest` (быстрые); `OutboxRepositoryIntegrationTest`, `OutboxWriterIntegrationTest`, `OutboxPublisherIntegrationTest` (общий контекст, `KafkaTemplate` подменён Mockito), `OutboxDisabledInSharedContextTest`, `TransferOutboxApiTest` (сквозной `POST /transfers` → `outbox_events`), `OutboxKafkaIntegrationTest` (настоящий брокер); `transfer/TransferProcessorOutboxIntegrationTest` (запись, гонка двух экземпляров, откат); этапы доработок: `SendFailuresTest`, `OutboxCleanerIntegrationTest`, `OutboxCleanupPropertiesTest`, `OutboxCleanupSchedulingTest`, `EventHeadersContractTest`. `IntegrationTestBase` выключает публикацию (`app.outbox.enabled=false`); `KafkaIntegrationTestBase` + `KafkaTestConfig` дают единственный дополнительный контекст (свой Postgres и Kafka, планировщик с интервалом в час, проходы вызываются из теста). Тесты `outbox_events` чистят таблицу перед собой или ищут свои события по `aggregate_id`.
+Тесты outbox (transfer-service): `outbox/` — `OutboxEventTest`, `OutboxPropertiesTest`, `OutboxSchedulingTest` (быстрые); `OutboxRepositoryIntegrationTest`, `OutboxWriterIntegrationTest`, `OutboxPublisherIntegrationTest` (общий контекст, `KafkaTemplate` подменён Mockito), `OutboxDisabledInSharedContextTest`, `TransferOutboxApiTest` (сквозной `POST /transfers` → `outbox_events`), `OutboxKafkaIntegrationTest` (настоящий брокер); `transfer/TransferProcessorOutboxIntegrationTest` (запись, гонка двух экземпляров, откат); этапы доработок: `SendFailuresTest`, `OutboxPendingGaugeTest`, `OutboxCleanerIntegrationTest`, `OutboxCleanupPropertiesTest`, `OutboxCleanupSchedulingTest`, `EventHeadersContractTest`. `IntegrationTestBase` выключает публикацию (`app.outbox.enabled=false`); `KafkaIntegrationTestBase` + `KafkaTestConfig` дают единственный дополнительный контекст (свой Postgres и Kafka, планировщик с интервалом в час, проходы вызываются из теста). Тесты `outbox_events` чистят таблицу перед собой или ищут свои события по `aggregate_id`.
 
-Тесты account-service (`src/test`): `support/IntegrationTestBase` (`@Import` `PostgresTestConfig` + `JwtTestConfig`; один контейнер Postgres и один кэшированный контекст на прогон; помощники `bearer`, `expiredBearer`, `ownerBearer`, `ownerOf`); интеграционные — `AuthApiTest`, `AccountApiTest`, `AccountOwnershipTest`, `DepositAndHistoryTest`, `DepositIdempotencyTest`, `InternalTransferTest`, `InternalApiSecurityTest`, `JwtAuthenticationTest`, `SecurityConfigTest`, `PasswordEncoderConfigTest`, `JwtTokenServiceTest`, `LedgerImmutabilityTest`, `LockTimeoutTest` (свой контекст с `lock_timeout = 500ms`, отдельный контейнер); быстрые — `JwtKeyLoaderTest`, `CurrentUserTest`, `ApiErrorSecurityHandlerTest`, `DomainModelTest`, `GlobalExceptionHandlerTest`, `InternalApiTokenFilterTest`; точность суммы: `transfer/AmountPrecisionTest`. Классы названы `*Test`, а не `*IT`: CI запускает `mvn verify` без Failsafe, `*IT` не выполнились бы. Проводки и аудит не очищаются (триггеры), тесты создают уникальные данные.
+Тесты account-service (`src/test`): `support/IntegrationTestBase` (`@Import` `PostgresTestConfig` + `JwtTestConfig`; один контейнер Postgres и один кэшированный контекст на прогон; помощники `bearer`, `expiredBearer`, `ownerBearer`, `ownerOf`); интеграционные — `AuthApiTest`, `AccountApiTest`, `AccountOwnershipTest`, `DepositAndHistoryTest`, `DepositIdempotencyTest`, `InternalTransferTest`, `InternalApiSecurityTest`, `JwtAuthenticationTest`, `SecurityConfigTest`, `PasswordEncoderConfigTest`, `DataSourceSettingsTest`, `JwtTokenServiceTest`, `LedgerImmutabilityTest`, `LockTimeoutTest` (свой контекст с `lock_timeout = 500ms`, отдельный контейнер); быстрые — `JwtKeyLoaderTest`, `CurrentUserTest`, `ApiErrorSecurityHandlerTest`, `DomainModelTest`, `GlobalExceptionHandlerTest`, `InternalApiTokenFilterTest`; точность суммы: `transfer/AmountPrecisionTest`. Классы названы `*Test`, а не `*IT`: CI запускает `mvn verify` без Failsafe, `*IT` не выполнились бы. Проводки и аудит не очищаются (триггеры), тесты создают уникальные данные.
 
 **notification-service** (`io.moneyflow.notification.*`):
 - `common` — `ApiError`;
@@ -251,7 +255,11 @@ transfers-springboot/
   curl localhost:8081/actuator/health               # и 8082, 8083
   ```
   Сервисы можно запускать из IDE (порты 8081/8082/8083 по умолчанию), инфраструктуру — через Compose.
-- Лимиты памяти в Compose: сервисы по 512 МБ, Postgres 384 МБ, Kafka 768 МБ (куча 384 МБ), Redis 160 МБ.
+- Лимиты памяти в Compose: сервисы по 512 МБ, Postgres 384 МБ, Kafka 768 МБ (куча 384 МБ), Redis 160 МБ, Prometheus 256 МБ, Grafana 512 МБ (`GRAFANA_MEM_LIMIT`), k6 1 ГБ.
+- Мониторинг (решения 71–74): `docker compose --profile apps --profile monitoring up -d --build`, Prometheus `prom/prometheus:v3.13.5` на `127.0.0.1:9090`, срок хранения задан в `prometheus.yml` (флаг `--storage.tsdb.retention.time` в этой версии устаревший). Собираются только сервисы в контейнерах. Во всех трёх `application.yml` включены гистограммы `http.server.requests`; свои метрики transfer-service: `outbox.pending`, `outbox.parked`, `outbox.cleaned`, `transfer.pending.stuck`.
+- Grafana `grafana/grafana:13.3.1` на `127.0.0.1:3000` (решения 75–76): `admin` / `GRAFANA_ADMIN_PASSWORD` (по умолчанию `grafana_dev_password`), всё из файлов, тома нет, предустановка плагинов выключена. Дашборд `transfers-overview`, источник с uid `prometheus`.
+- Нагрузочный тест (решение 78): `docker compose run --rm k6 run [-o experimental-prometheus-rw] <сценарий>.js`, образ `grafana/k6:2.4.0`, параметры `USERS`, `VUS`, `DURATION`, `HISTORY_DEPOSITS`, `SETUP_BATCH`; Prometheus принимает remote write.
+- account-service: `ACCOUNT_DB_POOL_SIZE` (10), `ACCOUNT_DB_LOCK_TIMEOUT` (`5s`) (решение 79).
 - Скрипты инициализации Postgres выполняются только на пустом томе: после смены паролей — `docker compose down -v`.
 - Windows: `.sh`-файлы должны иметь окончания строк LF (защищает `.gitattributes`); в PowerShell `curl` — псевдоним, использовать `curl.exe` или `.http`-файл IDEA.
 
@@ -293,8 +301,12 @@ transfers-springboot/
 - [x] `mvn verify` зелёный по всему проекту после этапов 5 и 7 (подтвердил автор).
 - [x] Ручная проверка доработок по чек-листам из README.
 - [x] OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), витрина в начале README. Тесты написаны.
+- [x] Мониторинг, этап 1 (решения 71–74): гистограммы, `outbox.pending` с тестом, Prometheus, алерты с тестами, CI. Правила проверены `promtool`; проверку этапа подтвердил автор.
+- [x] Мониторинг, этап 2 (решения 75–77): Grafana и дашборд; автор подтвердил, что переводы отображаются, память поднята до 512 МБ.
+- [x] Нагрузочный тест, этапы 3–4 (решения 78–80): сценарии k6, переменные пула и `lock_timeout`, базовый замер 2026-12-01 (таблицы и разбор в `docs/load-testing.md`). Результат `mvn verify` после этапа 3 не сообщался.
+- Известные пределы по базовому замеру (не исправлялись): публикация outbox и диспетчер уведомлений обрабатывают меньше 100 записей в секунду каждый; переводы одному получателю упираются в блокировку его счёта; пулы по 10 соединений заполняются.
 
-Не сделано: реальный канал отправки уведомлений (email, push), повторная обработка сообщений из DLT, лимиты переводов на пользователя на Redis, дашборд метрик, нагрузочные тесты, Kubernetes.
+Не сделано: реальный канал отправки уведомлений (email, push), повторная обработка сообщений из DLT, лимиты переводов на пользователя на Redis, замеры после ledger и с кэшем баланса, Kubernetes.
 
 ## 9. Следующие шаги (по порядку)
 

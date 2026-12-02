@@ -35,6 +35,16 @@ public interface OutboxRepository extends JpaRepository<OutboxEvent, UUID> {
     List<OutboxEvent> lockUnpublished(@Param("limit") int limit);
 
     /**
+     * Сколько событий ждут публикации: не отправлены и не запаркованы. Условие совпадает с частичным индексом
+     * {@code idx_outbox_unpublished}. Для метрики {@code outbox.pending}, блокировок не берёт.
+     */
+    @Query(value = """
+            select count(*) from outbox_events
+            where published_at is null and parked_at is null
+            """, nativeQuery = true)
+    long countPending();
+
+    /**
      * Удаляет не больше {@code limit} событий, отправленных строго раньше {@code cutoff}. Неотправленные и
      * запаркованные не подходят под условие: у них {@code published_at is null}. Строки, занятые другим
      * экземпляром, пропускаются.

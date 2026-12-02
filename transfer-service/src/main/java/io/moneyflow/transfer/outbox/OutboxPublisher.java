@@ -1,6 +1,7 @@
 package io.moneyflow.transfer.outbox;
 
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.moneyflow.events.EventTypes;
 import io.moneyflow.events.Topics;
@@ -55,6 +56,7 @@ import java.util.concurrent.TimeoutException;
 public class OutboxPublisher {
 
     static final String PARKED_METRIC = "outbox.parked";
+    static final String PENDING_METRIC = "outbox.pending";
 
     private static final Logger log = LoggerFactory.getLogger(OutboxPublisher.class);
 
@@ -76,6 +78,10 @@ public class OutboxPublisher {
         // регистрируется сразу, чтобы в метриках был ноль, а не отсутствующий ряд
         this.parkedCounter = Counter.builder(PARKED_METRIC)
                 .description("События outbox, запаркованные после неудачных отправок")
+                .register(meterRegistry);
+        // значение читается из базы при каждом опросе метрик; при выключенной публикации показывает накопленную очередь
+        Gauge.builder(PENDING_METRIC, repository, OutboxRepository::countPending)
+                .description("События outbox, ожидающие публикации (без запаркованных)")
                 .register(meterRegistry);
     }
 

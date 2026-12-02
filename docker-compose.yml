@@ -4,6 +4,10 @@ name: transfers-springboot
 #   docker compose up -d
 # Сервисы приложения — только с профилем apps:
 #   docker compose --profile apps up -d --build
+# Prometheus, алерты и Grafana — с профилем monitoring (метрики собираются с сервисов профиля apps):
+#   docker compose --profile apps --profile monitoring up -d --build
+# Нагрузочный тест k6 — профиль load, запускается отдельной командой по готовым сервисам (docs/load-testing.md):
+#   docker compose run --rm k6 run transfers.js
 x-spring-service: &spring-service
   profiles: ["apps"]
   restart: unless-stopped
@@ -32,7 +36,8 @@ services:
       - pgdata:/var/lib/postgresql/data
       # выполняется только при первом старте на пустом томе
       - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
-    ports: ["5433:5432"]
+    # хостовый порт нужен только для подключения из IDE и клиентов БД; внутри сети Compose всегда 5432
+    ports: ["${POSTGRES_HOST_PORT:-5433}:5432"]
     mem_limit: 384m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -87,6 +92,10 @@ services:
       SPRING_DATASOURCE_USERNAME: account_svc
       SPRING_DATASOURCE_PASSWORD: ${ACCOUNT_DB_PASSWORD:-account_dev_password}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-internal_dev_token}
+      # Параметры для подбора под нагрузкой (docs/load-testing.md); после изменения: up -d, пересборка не нужна.
+      # lock_timeout должен оставаться заметно меньше read-timeout клиента в transfer-service (8 с)
+      ACCOUNT_DB_POOL_SIZE: ${ACCOUNT_DB_POOL_SIZE:-10}
+      ACCOUNT_DB_LOCK_TIMEOUT: ${ACCOUNT_DB_LOCK_TIMEOUT:-5s}
       # Ключи RS256 (создаёт scripts/gen-keys.sh). Пути здесь — внутри контейнера и не зависят от .env:
       # хостовые пути из .env (для запуска из IDE) в контейнер не попадают.
       JWT_PRIVATE_KEY_PATH: /keys/private.pem
@@ -147,6 +156,75 @@ services:
       # Секрет для /internal/** (заголовок X-Internal-Token): ручная повторная отправка уведомлений. Пустое значение останавливает старт.
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-internal_dev_token}
 
+  prometheus:
+    image: prom/prometheus:v3.13.5
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    mem_limit: 256m
+    # Срок хранения задан в prometheus.yml
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # приём метрик k6 (remote write)
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./docker/monitoring/prometheus:/etc/prometheus:ro
+      - prometheusdata:/prometheus
+    # только с этой машины: у Prometheus нет входа по паролю
+    ports: ["127.0.0.1:9090:9090"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  grafana:
+    image: grafana/grafana:13.3.1
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    # Если контейнер перезапускается из-за нехватки памяти, поднимите предел переменной, например GRAFANA_MEM_LIMIT=768m
+    mem_limit: ${GRAFANA_MEM_LIMIT:-512m}
+    depends_on: [prometheus]
+    environment:
+      # пользователь admin; пароль действует после пересоздания контейнера (тома у Grafana нет)
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-grafana_dev_password}
+      # не скачивать плагины при старте: источник Prometheus уже есть в образе, а фоновое обновление может его заменить
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/transfers.json
+    volumes:
+      - ./docker/monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./docker/monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./docker/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+  # Генератор нагрузки: не поднимается через up, только через run (см. начало файла)
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["load"]
+    mem_limit: 1g
+    working_dir: /scripts
+    volumes:
+      - ./load:/scripts:ro
+    # Параметры сценариев (USERS, VUS, DURATION и другие) передаются ключом -e команды run
+    environment:
+      ACCOUNT_URL: http://account-service:8080
+      TRANSFER_URL: http://transfer-service:8080
+      # используется только с ключом -o experimental-prometheus-rw (нужен профиль monitoring)
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_STATS: p(50),p(95),p(99),max
+      K6_PROMETHEUS_RW_STALE_MARKERS: "true"
+
 volumes:
   pgdata:
   kafkadata:
+  prometheusdata:

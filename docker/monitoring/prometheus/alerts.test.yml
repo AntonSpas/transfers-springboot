@@ -1,0 +1,417 @@
+# Тесты правил: promtool test rules alerts.test.yml. У каждого правила есть случай «срабатывает»
+# и «молчит», в том числе когда ряда метрики нет совсем.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 10s
+
+tests:
+
+  - name: 'без единого ряда метрик все правила молчат'
+    interval: 10s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HighHttpErrorRate
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HighHttpLatencyP95
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HikariPendingConnections
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: NotificationDltGrowing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: OutboxEventsParked
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: PendingTransfersStuck
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: NotificationDispatchFailing
+        exp_alerts: []
+
+  - name: 'ServiceDown: сервис пропал на дольше минуты'
+    interval: 10s
+    input_series:
+      - series: 'up{job="transfer-service", instance="transfer-service:8080"}'
+        values: '1x5 0x20'
+      - series: 'up{job="account-service", instance="account-service:8080"}'
+        values: '1x26'
+    alert_rule_test:
+      - eval_time: 50s
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 1m50s
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 2m10s
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: 'critical'
+              job: 'transfer-service'
+              instance: 'transfer-service:8080'
+            exp_annotations:
+              summary: 'transfer-service недоступен'
+              description: 'Prometheus не получает метрики с transfer-service:8080 дольше минуты.'
+
+  - name: 'ServiceDown: короткий перезапуск не считается'
+    interval: 10s
+    input_series:
+      - series: 'up{job="account-service", instance="account-service:8080"}'
+        values: '1x3 0x3 1x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts: []
+
+  - name: 'ServiceDown: чужие цели не касаются правила'
+    interval: 10s
+    input_series:
+      - series: 'up{job="prometheus", instance="localhost:9090"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts: []
+
+  - name: 'HighHttpErrorRate: десятая часть запросов падает'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="201", uri="/transfers"}'
+        values: '0+9x60'
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="503", uri="/transfers"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HighHttpErrorRate
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: HighHttpErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: 'critical'
+              job: 'transfer-service'
+            exp_annotations:
+              summary: 'transfer-service: много ответов 5xx'
+              description: 'Доля ответов 5xx за 5 минут: 10% (порог 5%).'
+
+  - name: 'HighHttpErrorRate: ряда 5xx нет'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="201", uri="/transfers"}'
+        values: '0+9x60'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HighHttpErrorRate
+        exp_alerts: []
+
+  - name: 'HighHttpErrorRate: доля ниже порога'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="201", uri="/transfers"}'
+        values: '0+99x60'
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="500", uri="/transfers"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HighHttpErrorRate
+        exp_alerts: []
+
+  - name: 'HighHttpErrorRate: слишком мало запросов'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="503", uri="/transfers"}'
+        values: '0x5 1x55'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HighHttpErrorRate
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: HighHttpErrorRate
+        exp_alerts: []
+
+  - name: 'HighHttpErrorRate: 503 проверки здоровья не считаются'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="201", uri="/transfers"}'
+        values: '0+9x60'
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="503", uri="/actuator/health"}'
+        values: '0+5x60'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HighHttpErrorRate
+        exp_alerts: []
+
+  - name: 'HighHttpErrorRate: без запросов деление на ноль не даёт алерта'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="201", uri="/transfers"}'
+        values: '5x60'
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="503", uri="/transfers"}'
+        values: '5x60'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HighHttpErrorRate
+        exp_alerts: []
+
+  - name: 'HighHttpLatencyP95: все запросы дольше секунды'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/transfers", le="1.0"}'
+        values: '0x90'
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/transfers", le="2.0"}'
+        values: '0+10x90'
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/transfers", le="+Inf"}'
+        values: '0+10x90'
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="201", uri="/transfers"}'
+        values: '0+10x90'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HighHttpLatencyP95
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: HighHttpLatencyP95
+        exp_alerts:
+          - exp_labels:
+              severity: 'warning'
+              job: 'transfer-service'
+            exp_annotations:
+              summary: 'transfer-service: высокий p95'
+              description: 'p95 длительности запросов за 5 минут: 1.95s (порог 1s).'
+
+  - name: 'HighHttpLatencyP95: быстрые запросы'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/transfers", le="1.0"}'
+        values: '0+10x90'
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/transfers", le="2.0"}'
+        values: '0+10x90'
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/transfers", le="+Inf"}'
+        values: '0+10x90'
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="201", uri="/transfers"}'
+        values: '0+10x90'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HighHttpLatencyP95
+        exp_alerts: []
+
+  - name: 'HighHttpLatencyP95: гистограммы ещё нет'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="201", uri="/transfers"}'
+        values: '0+10x90'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HighHttpLatencyP95
+        exp_alerts: []
+
+  - name: 'HighHttpLatencyP95: слишком мало запросов'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/transfers", le="1.0"}'
+        values: '0x90'
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/transfers", le="2.0"}'
+        values: '0x5 1x85'
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/transfers", le="+Inf"}'
+        values: '0x5 1x85'
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="201", uri="/transfers"}'
+        values: '0x5 1x85'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HighHttpLatencyP95
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: HighHttpLatencyP95
+        exp_alerts: []
+
+  - name: 'HighHttpLatencyP95: медленные только запросы к actuator'
+    interval: 10s
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/actuator/prometheus", le="1.0"}'
+        values: '0x90'
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/actuator/prometheus", le="2.0"}'
+        values: '0+10x90'
+      - series: 'http_server_requests_seconds_bucket{job="transfer-service", status="201", uri="/actuator/prometheus", le="+Inf"}'
+        values: '0+10x90'
+      - series: 'http_server_requests_seconds_count{job="transfer-service", status="200", uri="/actuator/prometheus"}'
+        values: '0+10x90'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HighHttpLatencyP95
+        exp_alerts: []
+
+  - name: 'HikariPendingConnections: очередь не пустеет'
+    interval: 10s
+    input_series:
+      - series: 'hikaricp_connections_pending{job="account-service", pool="HikariPool-1"}'
+        values: '3x30'
+    alert_rule_test:
+      - eval_time: 1m50s
+        alertname: HikariPendingConnections
+        exp_alerts: []
+      - eval_time: 2m10s
+        alertname: HikariPendingConnections
+        exp_alerts:
+          - exp_labels:
+              severity: 'warning'
+              job: 'account-service'
+              pool: 'HikariPool-1'
+            exp_annotations:
+              summary: 'account-service: потоки ждут соединение с базой'
+              description: 'Пул HikariPool-1: ожидающих 3, очередь не пустеет дольше двух минут.'
+
+  - name: 'HikariPendingConnections: всплески короче двух минут'
+    interval: 10s
+    input_series:
+      - series: 'hikaricp_connections_pending{job="account-service", pool="HikariPool-1"}'
+        values: '3x8 0 3x8 0 3x8 0x3'
+    alert_rule_test:
+      - eval_time: 2m10s
+        alertname: HikariPendingConnections
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: HikariPendingConnections
+        exp_alerts: []
+
+  - name: 'NotificationDltGrowing: счётчик вырос и потом замер'
+    interval: 10s
+    input_series:
+      - series: 'notification_consumer_dlt_total{job="notification-service", reason="parse"}'
+        values: '0x6 1x60'
+      - series: 'notification_consumer_dlt_total{job="notification-service", reason="exhausted"}'
+        values: '0x66'
+    alert_rule_test:
+      - eval_time: 50s
+        alertname: NotificationDltGrowing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: NotificationDltGrowing
+        exp_alerts:
+          - exp_labels:
+              severity: 'critical'
+              job: 'notification-service'
+              reason: 'parse'
+            exp_annotations:
+              summary: 'Сообщения уходят в DLT (причина parse)'
+              description: 'За последние 5 минут в DLT попали сообщения. Подробности в логе notification-service.'
+      - eval_time: 10m
+        alertname: NotificationDltGrowing
+        exp_alerts: []
+
+  - name: 'NotificationDltGrowing: старое ненулевое значение без роста'
+    interval: 10s
+    input_series:
+      - series: 'notification_consumer_dlt_total{job="notification-service", reason="parse"}'
+        values: '4x60'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: NotificationDltGrowing
+        exp_alerts: []
+
+  - name: 'OutboxEventsParked: событие запарковано'
+    interval: 10s
+    input_series:
+      - series: 'outbox_parked_total{job="transfer-service"}'
+        values: '0x6 1x120'
+    alert_rule_test:
+      - eval_time: 50s
+        alertname: OutboxEventsParked
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: OutboxEventsParked
+        exp_alerts:
+          - exp_labels:
+              severity: 'critical'
+              job: 'transfer-service'
+            exp_annotations:
+              summary: 'transfer-service запарковал события outbox'
+              description: 'Событие не отправлено в Kafka после всех попыток и само не уйдёт. Вернуть вручную: README, раздел о мониторинге.'
+      - eval_time: 18m
+        alertname: OutboxEventsParked
+        exp_alerts: []
+
+  - name: 'OutboxEventsParked: счётчик на нуле'
+    interval: 10s
+    input_series:
+      - series: 'outbox_parked_total{job="transfer-service"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: OutboxEventsParked
+        exp_alerts: []
+
+  - name: 'PendingTransfersStuck: зависший перевод'
+    interval: 10s
+    input_series:
+      - series: 'transfer_pending_stuck{job="transfer-service"}'
+        values: '0x3 2x30'
+    alert_rule_test:
+      - eval_time: 1m20s
+        alertname: PendingTransfersStuck
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PendingTransfersStuck
+        exp_alerts:
+          - exp_labels:
+              severity: 'critical'
+              job: 'transfer-service'
+            exp_annotations:
+              summary: 'Есть зависшие переводы PENDING'
+              description: 'Переводов, исключённых из фонового добивания: 2. Деньги могли уйти, нужна ручная проверка.'
+
+  - name: 'PendingTransfersStuck: ноль и значение NaN при сбое чтения из базы'
+    interval: 10s
+    input_series:
+      - series: 'transfer_pending_stuck{job="transfer-service"}'
+        values: '0x12 NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
+    alert_rule_test:
+      - eval_time: 1m30s
+        alertname: PendingTransfersStuck
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: PendingTransfersStuck
+        exp_alerts: []
+
+  - name: 'NotificationDispatchFailing: появилась неудача'
+    interval: 10s
+    input_series:
+      - series: 'notification_dispatch_result_total{job="notification-service", status="failed"}'
+        values: '0x6 1x30'
+      - series: 'notification_dispatch_result_total{job="notification-service", status="sent"}'
+        values: '0+5x36'
+    alert_rule_test:
+      - eval_time: 50s
+        alertname: NotificationDispatchFailing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: NotificationDispatchFailing
+        exp_alerts:
+          - exp_labels:
+              severity: 'warning'
+              job: 'notification-service'
+              status: 'failed'
+            exp_annotations:
+              summary: 'Уведомления переходят в FAILED'
+              description: 'За последние 5 минут есть уведомления, у которых кончились попытки отправки.'
+
+  - name: 'NotificationDispatchFailing: только успешные отправки'
+    interval: 10s
+    input_series:
+      - series: 'notification_dispatch_result_total{job="notification-service", status="failed"}'
+        values: '0x36'
+      - series: 'notification_dispatch_result_total{job="notification-service", status="sent"}'
+        values: '0+5x36'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NotificationDispatchFailing
+        exp_alerts: []

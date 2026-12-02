@@ -40,8 +40,9 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # Дешёвая проверка: docker-compose.yml разбирается, переменные подставляются, профиль apps корректен.
-  # Образы не собираются и не запускаются.
+  # Дешёвая проверка: docker-compose.yml разбирается, переменные подставляются, профили apps, monitoring и load корректны,
+  # конфигурация и правила Prometheus проходят promtool,
+  # сценарии k6 разбираются (k6 inspect). Образы приложения не собираются, сервисы не запускаются.
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -49,3 +50,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose config -q
       - run: docker compose --profile apps config -q
+      - run: docker compose --profile monitoring config -q
+      - run: docker compose --profile apps --profile monitoring config -q
+      - run: docker compose --profile apps --profile monitoring --profile load config -q
+      # promtool берётся из того же образа и той же конфигурации, что и сам Prometheus: версия задана в одном месте
+      - name: Prometheus - конфигурация и правила
+        run: docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
+      - name: Prometheus - тесты правил
+        run: docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/alerts.test.yml
+      # Только разбор сценариев и их параметров, нагрузка не запускается
+      - name: k6 - разбор сценариев
+        run: |
+          for script in load/*.js; do
+            docker compose run --rm --no-deps -T k6 inspect "$(basename "$script")" > /dev/null
+          done

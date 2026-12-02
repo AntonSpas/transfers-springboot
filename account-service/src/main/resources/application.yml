@@ -12,16 +12,18 @@ spring:
       - optional:file:.env[.properties]
       - optional:file:../.env[.properties]
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5433/account_db}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:${POSTGRES_HOST_PORT:5433}/account_db}
     username: ${SPRING_DATASOURCE_USERNAME:account_svc}
     password: ${SPRING_DATASOURCE_PASSWORD:account_dev_password}
     hikari:
       # Пул создаёт Spring Boot (HikariCP) и без этого блока; здесь размер задан явно (10 — значение по умолчанию).
       # Три сервиса по 10 соединений укладываются в max_connections = 100 у Postgres.
-      maximum-pool-size: 10
+      # ACCOUNT_DB_POOL_SIZE и ACCOUNT_DB_LOCK_TIMEOUT позволяют подбирать значения под нагрузкой без пересборки.
+      maximum-pool-size: ${ACCOUNT_DB_POOL_SIZE:10}
       # Postgres обрывает ожидание блокировки строки (SELECT ... FOR UPDATE) через 5 секунд;
       # клиент получает 503 + Retry-After (см. GlobalExceptionHandler) вместо бесконечного ожидания.
-      connection-init-sql: "SET lock_timeout = '5s'"
+      # Значение должно оставаться заметно меньше read-timeout клиента в transfer-service (8 с).
+      connection-init-sql: "SET lock_timeout = '${ACCOUNT_DB_LOCK_TIMEOUT:5s}'"
   jpa:
     open-in-view: false
     hibernate:
@@ -56,6 +58,12 @@ management:
     web:
       exposure:
         include: health,info,prometheus
+  metrics:
+    distribution:
+      # Гистограммы длительности HTTP-запросов (ряды http_server_requests_seconds_bucket):
+      # по ним Prometheus считает p95 и p99 сразу по всему сервису. Квадратные скобки сохраняют точки в имени метрики.
+      percentiles-histogram:
+        "[http.server.requests]": true
   endpoint:
     health:
       probes:

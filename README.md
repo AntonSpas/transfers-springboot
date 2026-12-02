@@ -65,7 +65,7 @@ curl http://localhost:8082/actuator/health
 curl http://localhost:8083/actuator/health
 ```
 
-Полный сброс (в том числе данных БД): `docker compose --profile apps down -v`.
+Полный сброс (в том числе данных БД и метрик): `docker compose --profile apps --profile monitoring down -v`.
 Пароли БД применяются только при первом создании тома, после их смены нужен `down -v`.
 
 Остановить только сервисы приложения, не трогая Postgres, Kafka и Redis:
@@ -215,6 +215,7 @@ docker compose exec postgres psql -U postgres -d transfer_db \
 | Метрика (имя в Prometheus) | Что показывает |
 |---|---|
 | `transfer_pending_stuck` | `PENDING`, достигшие предела добивания |
+| `outbox_pending` | события outbox, ожидающие публикации (без запаркованных); растёт, когда публикация отстаёт или выключена |
 | `outbox_parked_total` | запаркованные события outbox |
 | `outbox_cleaned_total` | удалённые отправленные события |
 
@@ -359,6 +360,83 @@ curl -i -X POST localhost:8083/internal/notifications/$ID/retry -H 'X-Internal-T
 - несовместимое изменение — это новый топик (`transfers.events.v2`) и параллельная поддержка старого;
 - в модуль не добавлять Spring, JPA и бизнес-логику.
 
+## Мониторинг
+
+Prometheus, алерты и Grafana запускаются профилем `monitoring`:
+
+```bash
+docker compose --profile apps --profile monitoring up -d --build
+```
+
+- Дашборд: http://localhost:3000, пользователь `admin`, пароль `grafana_dev_password` (переменная `GRAFANA_ADMIN_PASSWORD`). Открывается сразу «Transfers: обзор», настраивать ничего не нужно.
+- Цели сбора: http://localhost:9090/targets, все три должны быть `UP`.
+- Алерты: http://localhost:9090/alerts. Alertmanager не подключён, наружу ничего не отправляется.
+- Метрики собираются **только с сервисов в контейнерах** (по именам в сети Compose). Сервисы, запущенные из IDE или через Maven, не собираются, а соответствующий алерт `ServiceDown` срабатывает.
+- Порты 9090 и 3000 открыты только на `127.0.0.1`. Метрики хранятся 2 дня в томе `prometheusdata`.
+- Остановить только мониторинг: `docker compose stop prometheus grafana` (`down` с профилем удаляет и инфраструктуру).
+- Правки дашборда в интерфейсе Grafana не сохраняются: он берётся из `docker/monitoring/grafana/dashboards/transfers.json`.
+- Если контейнер `grafana` перезапускается из-за нехватки памяти (`docker stats`, `docker compose ps`), задайте в `.env` `GRAFANA_MEM_LIMIT=768m` и повторите `up -d`.
+
+### Что на дашборде
+
+Запросы в секунду, доля 5xx, p95 и p99 по сервисам; пул Hikari (занятые соединения и ожидающие потоки); память JVM и паузы GC; очередь `outbox_pending`, запаркованные и удалённые события, зависшие `PENDING`; итоги отправки уведомлений, DLT и отставание потребителя Kafka.
+
+Панели задержек и долей строятся по недавним запросам: без трафика они пустые. После единичного перевода на графике появляется лишь короткий отрезок.
+
+### Гистограммы
+
+Длительность HTTP-запросов отдаётся гистограммой (`http_server_requests_seconds_bucket`). Пример p95 по сервисам:
+
+```promql
+histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket{uri!~"/actuator.*"}[5m])))
+```
+
+### Алерты
+
+| Алерт | Когда срабатывает |
+|---|---|
+| `ServiceDown` | метрики сервиса не собираются дольше минуты |
+| `HighHttpErrorRate` | больше 5% ответов 5xx за 5 минут (при 20+ запросах), 2 минуты подряд |
+| `HighHttpLatencyP95` | p95 больше 1 с за 5 минут (при 20+ запросах), 5 минут подряд |
+| `HikariPendingConnections` | потоки ждут соединение пула дольше 2 минут |
+| `NotificationDltGrowing` | за 5 минут появились сообщения в DLT |
+| `OutboxEventsParked` | за 15 минут запаркованы события outbox ([как вернуть](#запаркованные-события-и-очистка-outbox)) |
+| `PendingTransfersStuck` | есть `PENDING`, исключённые из добивания, дольше минуты |
+| `NotificationDispatchFailing` | за 5 минут уведомления переходили в `FAILED` |
+
+Алерты по счётчикам гаснут сами, когда прирост уходит из окна, даже если причина не устранена.
+
+Проверить на деле:
+
+```bash
+docker compose stop notification-service    # через 1–2 минуты ServiceDown в состоянии firing
+docker compose start notification-service   # алерт гаснет после следующего сбора метрик
+```
+
+### Проверка правил
+
+Конфигурация лежит в `docker/monitoring/prometheus/`. Те же команды выполняет CI (в Git Bash на Windows перед ними нужно `MSYS_NO_PATHCONV=1`):
+
+```bash
+docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
+docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/alerts.test.yml
+```
+
+После изменения правил: `docker compose restart prometheus`.
+
+## Нагрузочный тест
+
+Сценарии k6 лежат в `load/`: переводы (в том числе одному «горячему» получателю), чтение баланса и истории, смешанная нагрузка. Сервисы должны уже работать в контейнерах:
+
+```bash
+docker compose --profile apps --profile monitoring up -d --build
+docker compose run --rm k6 run transfers.js
+# с передачей метрик k6 в Prometheus:
+docker compose run --rm k6 run -o experimental-prometheus-rw transfers.js
+```
+
+Параметры, порядок замеров, оговорки, результаты базового замера и разбор узких мест: [docs/load-testing.md](docs/load-testing.md).
+
 ## Структура БД и миграции
 
 Миграции Flyway лежат в каждом сервисе: `<service>/src/main/resources/db/migration/`.
@@ -376,6 +454,8 @@ curl -i -X POST localhost:8083/internal/notifications/$ID/retry -H 'X-Internal-T
 - [x] Доработки надёжности: видимость и повторы в notification-service, «парковка» и очистка outbox, предел добивания `PENDING`, точность суммы, `GET /accounts` (решения 57–68)
 - [x] Ручная проверка доработок по чек-листам выше
 - [x] OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70)
+- [x] Мониторинг: Prometheus, алерты, `outbox.pending` и дашборд Grafana (решения 71–77)
+- [x] Нагрузочный тест: сценарии k6 и базовый замер (решения 78–80)
 
 Возможные дальнейшие улучшения: лимиты переводов на Redis, дашборд метрик и нагрузочный тест, кэш баланса, двойная запись (ledger), возврат перевода и комиссии, выписка с фильтрами, конвертация валют, холд и подтверждение, Kubernetes.
 

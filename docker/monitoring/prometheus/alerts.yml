@@ -1,0 +1,96 @@
+# Правила алертов. Тесты: alerts.test.yml (promtool test rules), команда запуска — в README.
+# Пороги подобраны для локального запуска и не являются обещанием о качестве сервиса.
+# Если ряда метрики ещё нет (не было ни одной 5xx, сервис только стартует), выражение пустое и алерт молчит;
+# пропажу самого сервиса ловит ServiceDown по ряду up, который Prometheus пишет всегда.
+# Запросы к /actuator/** (healthcheck и сбор метрик) в долю ошибок и задержки не входят.
+groups:
+  - name: availability
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"(account|transfer|notification)-service"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} недоступен"
+          description: "Prometheus не получает метрики с {{ $labels.instance }} дольше минуты."
+
+  - name: http
+    rules:
+      # Условие на число запросов: при единичных запросах одна ошибка дала бы 100%
+      - alert: HighHttpErrorRate
+        expr: |
+          sum by (job) (rate(http_server_requests_seconds_count{status=~"5..", uri!~"/actuator.*"}[5m]))
+            /
+          sum by (job) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[5m]))
+            > 0.05
+          and
+          sum by (job) (increase(http_server_requests_seconds_count{uri!~"/actuator.*"}[5m])) >= 20
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }}: много ответов 5xx"
+          description: "Доля ответов 5xx за 5 минут: {{ $value | humanizePercentage }} (порог 5%)."
+
+      - alert: HighHttpLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (job, le) (rate(http_server_requests_seconds_bucket{uri!~"/actuator.*"}[5m])))
+            > 1
+          and
+          sum by (job) (increase(http_server_requests_seconds_count{uri!~"/actuator.*"}[5m])) >= 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }}: высокий p95"
+          description: "p95 длительности запросов за 5 минут: {{ $value | humanizeDuration }} (порог 1s)."
+
+  - name: database
+    rules:
+      # for: короткие всплески ожидания под нагрузкой нормальны, интересна постоянная нехватка соединений
+      - alert: HikariPendingConnections
+        expr: hikaricp_connections_pending > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }}: потоки ждут соединение с базой"
+          description: "Пул {{ $labels.pool }}: ожидающих {{ $value }}, очередь не пустеет дольше двух минут."
+
+  - name: application
+    rules:
+      - alert: NotificationDltGrowing
+        expr: increase(notification_consumer_dlt_total[5m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Сообщения уходят в DLT (причина {{ $labels.reason }})"
+          description: "За последние 5 минут в DLT попали сообщения. Подробности в логе notification-service."
+
+      # Счётчик, а не текущее число: алерт гаснет через 15 минут, даже если событие всё ещё запарковано
+      - alert: OutboxEventsParked
+        expr: increase(outbox_parked_total[15m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "transfer-service запарковал события outbox"
+          description: "Событие не отправлено в Kafka после всех попыток и само не уйдёт. Вернуть вручную: README, раздел о мониторинге."
+
+      - alert: PendingTransfersStuck
+        expr: transfer_pending_stuck > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Есть зависшие переводы PENDING"
+          description: "Переводов, исключённых из фонового добивания: {{ $value }}. Деньги могли уйти, нужна ручная проверка."
+
+      - alert: NotificationDispatchFailing
+        expr: increase(notification_dispatch_result_total{status="failed"}[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Уведомления переходят в FAILED"
+          description: "За последние 5 минут есть уведомления, у которых кончились попытки отправки."

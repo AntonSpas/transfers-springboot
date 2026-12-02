@@ -1,0 +1,11 @@
+# Дашборды читаются из файлов. Правки в интерфейсе не сохраняются: меняется JSON в репозитории.
+apiVersion: 1
+
+providers:
+  - name: transfers
+    type: file
+    allowUiUpdates: false
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards
