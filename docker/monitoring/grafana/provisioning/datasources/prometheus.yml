@@ -1,0 +1,14 @@
+# Источник данных Grafana. uid используется в дашборде, при переименовании менять и там.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      # равен scrape_interval в prometheus.yml: по нему Grafana считает $__rate_interval
+      timeInterval: 10s

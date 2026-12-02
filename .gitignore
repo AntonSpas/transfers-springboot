@@ -8,6 +8,8 @@ target/
 .env
 keys/
 *.sh
+# Выводы нагрузочных прогонов
+load-results*.txt
 # ОС
 .DS_Store
 Thumbs.db
