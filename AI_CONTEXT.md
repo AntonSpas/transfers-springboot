@@ -1,6 +1,6 @@
 # AI_CONTEXT — контекст проекта transfers-springboot
 
-Актуальность: на 2026-12-01, «все три сервиса реализованы, выполнены доработки надёжности (решения 57–68) и отмечена пройденной их ручная проверка; добавлены OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), для них `mvn verify` и ручная проверка ещё не выполнялись; добавлены Prometheus, алерты и метрика `outbox.pending` (решения 71–74), проверку подтвердил автор; добавлены Grafana и дашборд (решения 75–77), работу дашборда подтвердил автор; добавлены сценарии k6 (решения 78–79), автор провёл базовый замер (решение 80), результат `mvn verify` после этих изменений не сообщался».
+Актуальность: на 2026-12-03, «все три сервиса реализованы, выполнены доработки надёжности (решения 57–68) и отмечена пройденной их ручная проверка; добавлены OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), для них `mvn verify` и ручная проверка ещё не выполнялись; добавлены Prometheus, алерты и метрика `outbox.pending` (решения 71–74), проверку подтвердил автор; добавлены Grafana и дашборд (решения 75–77), работу дашборда подтвердил автор; добавлены сценарии k6 (решения 78–79), автор провёл базовый замер (решение 80), `mvn verify` по этапам 1–4 завершился успешно; двойная запись ledger (миграция V4, решения 81–84) проверена `mvn verify`; добавлена сверка ledger с метриками, алертами и панелями (решения 85–88), `mvn verify` с ней завершился успешно, имена метрик сверены автором по `/actuator/prometheus`, замер после ledger проведён автором, результаты и подбор пула в `docs/load-testing.md` (решения 89–91), найден неразобранный сбой отправки уведомлений».
 
 ---
 
@@ -165,15 +165,16 @@ notification-service: потребление `TransferCompleted/Failed`, зап�
 
 ## 5. Структура БД
 
-Миграции account-service V1, V2 применялись на PostgreSQL 16 с проверкой ограничений; все миграции проверяются интеграционными тестами на `postgres:17`.
+Миграции account-service V1–V4 применялись на PostgreSQL 16 с проверкой ограничений; все миграции проверяются интеграционными тестами на `postgres:17`.
 
-**account_db** (V1, V2, V3):
+**account_db** (V1, V2, V3, V4):
 - `currencies(code PK, name, minor_units)` — сидированы RUB, USD, EUR.
 - `users(id UUID PK, email, password_hash, roles TEXT[], created_at, updated_at)`; уникальный индекс по `lower(email)`.
 - `accounts(id, owner_id → users, currency → currencies, balance NUMERIC(19,4) CHECK >= 0, version, created_at, updated_at)`; индекс по `owner_id`. Статусов у счёта нет. Ограничения «один счёт на валюту» нет.
 - `account_transactions(id, account_id → accounts, type IN (DEPOSIT, TRANSFER_DEBIT, TRANSFER_CREDIT), amount CHECK > 0, balance_after CHECK >= 0, transfer_id NULL, idempotency_key VARCHAR(100) NULL, created_at)`; `UNIQUE (transfer_id, type)`; CHECK: для переводов `transfer_id` обязателен, для пополнений должен быть NULL; **V3:** частичный уникальный индекс `uq_acc_tx_account_idem (account_id, idempotency_key) WHERE idempotency_key IS NOT NULL`, CHECK `idempotency_key` только у `DEPOSIT` и не пустой (у пополнений до V3 ключа нет); индекс `(account_id, created_at DESC, id DESC)`.
 - `audit_log(id identity, actor_id NULL, action, entity_type, entity_id, details JSONB, created_at)`; индексы по сущности и актору. Действия: `CREATE_ACCOUNT`, `DEPOSIT`, `TRANSFER`, а также регистрация и вход; `actor_id` — пользователь (для перевода `initiatorId`), NULL только у системных действий.
-- Триггеры `forbid_modification` на `account_transactions` и `audit_log`.
+- **V4 (ledger):** `accounts` получил `UNIQUE (id, currency)`. `ledger_journals(id, kind IN (DEPOSIT, TRANSFER), transfer_id NULL UNIQUE, created_at)`; `ledger_entries(id, journal_id, account_id NULL, system_account NULL, account_transaction_id NULL UNIQUE, currency, direction IN (DEBIT, CREDIT), amount CHECK > 0, created_at)`: ровно одно из `account_id`/`system_account` (сейчас только `EXTERNAL_FUNDING`, строки в `accounts` у него нет), составной внешний ключ `(account_id, currency)`. Баланс клиента = Σ CREDIT − Σ DEBIT. Отложенные `CONSTRAINT TRIGGER` проверяют при commit баланс журнала по валютам. Существующие проводки перенесены в журналы той же миграцией; неполный перевод останавливает миграцию.
+- Триггеры `forbid_modification` на `account_transactions`, `audit_log`, `ledger_journals` и `ledger_entries`.
 
 **transfer_db** (V1, V2, V3):
 - `transfers(id UUID PK = transfer_id, idempotency_key, initiator_id, from_account_id, to_account_id, amount CHECK > 0, currency, status IN (PENDING, COMPLETED, FAILED), failure_reason, created_at, updated_at)`; `UNIQUE (initiator_id, idempotency_key)`; CHECK `from <> to`; индексы по счетам/инициатору и частичный по `status = 'PENDING'`. **V3:** `retry_attempts` (по умолчанию 0, CHECK >= 0), `last_attempt_at`, `retry_exhausted_at`; частичный индекс по `PENDING` теперь `(COALESCE(last_attempt_at, created_at), id)`.
@@ -304,9 +305,11 @@ transfers-springboot/
 - [x] Мониторинг, этап 1 (решения 71–74): гистограммы, `outbox.pending` с тестом, Prometheus, алерты с тестами, CI. Правила проверены `promtool`; проверку этапа подтвердил автор.
 - [x] Мониторинг, этап 2 (решения 75–77): Grafana и дашборд; автор подтвердил, что переводы отображаются, память поднята до 512 МБ.
 - [x] Нагрузочный тест, этапы 3–4 (решения 78–80): сценарии k6, переменные пула и `lock_timeout`, базовый замер 2026-12-01 (таблицы и разбор в `docs/load-testing.md`). Результат `mvn verify` после этапа 3 не сообщался.
+- [x] Ledger (этап 5 плана, решения 81–84, `mvn verify` зелёный) и сверка ledger (этап 6, решения 85–88): `LedgerReconciliation`, расписание `app.ledger.reconciliation.*`, метрики `ledger.reconciliation.*`, три алерта с тестами `promtool`, панели дашборда. `mvn verify` зелёный, имена метрик подтверждены фактическим выводом.
+- Замер после ledger и подбор пула (этап 7, решения 89–91): замедления не видно, цена ledger не выделена; пул 20 хуже, оставлены 10 и `5s` (предварительно, нужна контрольная серия). Не разобрано: с ≈08:30 notification-service перестал отправлять уведомления, отставание Kafka ≈195 тыс. (не исправлялось).
 - Известные пределы по базовому замеру (не исправлялись): публикация outbox и диспетчер уведомлений обрабатывают меньше 100 записей в секунду каждый; переводы одному получателю упираются в блокировку его счёта; пулы по 10 соединений заполняются.
 
-Не сделано: реальный канал отправки уведомлений (email, push), повторная обработка сообщений из DLT, лимиты переводов на пользователя на Redis, замеры после ledger и с кэшем баланса, Kubernetes.
+Не сделано: реальный канал отправки уведомлений (email, push), повторная обработка сообщений из DLT, лимиты переводов на пользователя на Redis, замер с кэшем баланса, Kubernetes.
 
 ## 9. Следующие шаги (по порядку)
 

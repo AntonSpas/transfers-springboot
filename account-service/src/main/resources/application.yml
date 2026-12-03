@@ -53,6 +53,11 @@ app:
     private-key-path: ${JWT_PRIVATE_KEY_PATH:}
     public-key-path: ${JWT_PUBLIC_KEY_PATH:}
     access-token-ttl: 15m
+  ledger:
+    reconciliation:
+      # Периодическая сверка ledger с балансами (только чтение, ничего не исправляет); false отключает запуск по расписанию.
+      enabled: ${LEDGER_RECONCILIATION_ENABLED:true}
+      interval: 5m
 management:
   endpoints:
     web:

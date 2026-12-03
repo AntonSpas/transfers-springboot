@@ -3,6 +3,7 @@ package io.moneyflow.account.account;
 import io.moneyflow.account.audit.AuditActions;
 import io.moneyflow.account.audit.AuditService;
 import io.moneyflow.account.auth.UserRepository;
+import io.moneyflow.account.ledger.LedgerService;
 import io.moneyflow.account.transaction.AccountTransaction;
 import io.moneyflow.account.transaction.AccountTransactionRepository;
 import org.springframework.stereotype.Service;
@@ -26,15 +27,17 @@ public class AccountService {
     private final UserRepository users;
     private final AccountTransactionRepository transactions;
     private final AuditService audit;
+    private final LedgerService ledger;
 
     public AccountService(AccountRepository accounts, CurrencyRepository currencies,
                           UserRepository users, AccountTransactionRepository transactions,
-                          AuditService audit) {
+                          AuditService audit, LedgerService ledger) {
         this.accounts = accounts;
         this.currencies = currencies;
         this.users = users;
         this.transactions = transactions;
         this.audit = audit;
+        this.ledger = ledger;
     }
 
     /**
@@ -140,6 +143,7 @@ public class AccountService {
         account.credit(normalized);
         AccountTransaction tx = transactions.save(
                 AccountTransaction.deposit(account.getId(), normalized, account.getBalance(), idempotencyKey));
+        ledger.recordDeposit(account.getId(), account.getCurrency(), normalized, tx.getId());
         audit.record(userId, AuditActions.DEPOSIT, "ACCOUNT", account.getId(),
                 Map.of("amount", normalized.toPlainString(),
                         "currency", account.getCurrency(),

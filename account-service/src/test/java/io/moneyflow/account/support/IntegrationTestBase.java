@@ -45,8 +45,11 @@ import java.util.function.IntFunction;
  *
  * <p>Любой интеграционный тест должен наследоваться от этого класса (в том числе AccountServiceApplicationTests):
  * одинаковая конфигурация контекста даёт его кэширование и один контейнер Postgres на прогон.
+ *
+ * <p>Плановая сверка ledger выключена: тесты создают данные в обход сервисов и проверяют сверку вызовом
+ * {@code runOnce()} напрямую, а фоновый проход менял бы метрики посреди теста.
  */
-@SpringBootTest
+@SpringBootTest(properties = "app.ledger.reconciliation.enabled=false")
 @AutoConfigureMockMvc
 @Import({PostgresTestConfig.class, JwtTestConfig.class})
 public abstract class IntegrationTestBase {

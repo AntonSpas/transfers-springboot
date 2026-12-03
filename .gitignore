@@ -10,6 +10,7 @@ keys/
 *.sh
 # Выводы нагрузочных прогонов
 load-results*.txt
+old-files/
 # ОС
 .DS_Store
 Thumbs.db

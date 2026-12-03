@@ -96,6 +96,8 @@ services:
       # lock_timeout должен оставаться заметно меньше read-timeout клиента в transfer-service (8 с)
       ACCOUNT_DB_POOL_SIZE: ${ACCOUNT_DB_POOL_SIZE:-10}
       ACCOUNT_DB_LOCK_TIMEOUT: ${ACCOUNT_DB_LOCK_TIMEOUT:-5s}
+      # Периодическая сверка ledger с балансами (раз в 5 минут, интервал — в application.yml); false отключает её
+      LEDGER_RECONCILIATION_ENABLED: ${LEDGER_RECONCILIATION_ENABLED:-true}
       # Ключи RS256 (создаёт scripts/gen-keys.sh). Пути здесь — внутри контейнера и не зависят от .env:
       # хостовые пути из .env (для запуска из IDE) в контейнер не попадают.
       JWT_PRIVATE_KEY_PATH: /keys/private.pem
