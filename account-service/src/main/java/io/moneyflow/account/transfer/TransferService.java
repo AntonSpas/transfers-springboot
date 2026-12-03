@@ -8,6 +8,7 @@ import io.moneyflow.account.account.CurrencyRepository;
 import io.moneyflow.account.account.UnsupportedCurrencyException;
 import io.moneyflow.account.audit.AuditActions;
 import io.moneyflow.account.audit.AuditService;
+import io.moneyflow.account.ledger.LedgerService;
 import io.moneyflow.account.transaction.AccountTransaction;
 import io.moneyflow.account.transaction.AccountTransactionRepository;
 import io.moneyflow.account.transaction.TransactionType;
@@ -29,13 +30,15 @@ public class TransferService {
     private final AccountTransactionRepository transactions;
     private final AuditService audit;
     private final CurrencyRepository currencies;
+    private final LedgerService ledger;
 
     public TransferService(AccountRepository accounts, AccountTransactionRepository transactions,
-                           AuditService audit, CurrencyRepository currencies) {
+                           AuditService audit, CurrencyRepository currencies, LedgerService ledger) {
         this.accounts = accounts;
         this.transactions = transactions;
         this.audit = audit;
         this.currencies = currencies;
+        this.ledger = ledger;
     }
 
     /**
@@ -106,6 +109,8 @@ public class TransferService {
                 AccountTransaction.transferDebit(from.getId(), normalized, from.getBalance(), transferId));
         AccountTransaction credit = transactions.save(
                 AccountTransaction.transferCredit(to.getId(), normalized, to.getBalance(), transferId));
+        ledger.recordTransfer(transferId, currency, normalized,
+                from.getId(), debit.getId(), to.getId(), credit.getId());
 
         audit.record(initiatorId, AuditActions.TRANSFER, "TRANSFER", transferId,
                 Map.of("fromAccountId", fromAccountId.toString(),

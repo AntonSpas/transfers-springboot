@@ -35,6 +35,15 @@ tests:
       - eval_time: 30m
         alertname: NotificationDispatchFailing
         exp_alerts: []
+      - eval_time: 30m
+        alertname: LedgerMismatch
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: LedgerReconciliationStale
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: LedgerReconciliationFailing
+        exp_alerts: []
 
   - name: 'ServiceDown: сервис пропал на дольше минуты'
     interval: 10s
@@ -414,4 +423,122 @@ tests:
     alert_rule_test:
       - eval_time: 5m
         alertname: NotificationDispatchFailing
+        exp_alerts: []
+
+  - name: 'LedgerMismatch: сверка нашла расхождение в балансах'
+    interval: 10s
+    input_series:
+      - series: 'ledger_reconciliation_mismatches{job="account-service", check="balance"}'
+        values: '0x6 2x30'
+      - series: 'ledger_reconciliation_mismatches{job="account-service", check="missing_entry"}'
+        values: '0x36'
+    alert_rule_test:
+      - eval_time: 1m10s
+        alertname: LedgerMismatch
+        exp_alerts: []
+      - eval_time: 2m30s
+        alertname: LedgerMismatch
+        exp_alerts:
+          - exp_labels:
+              severity: 'critical'
+              job: 'account-service'
+              check: 'balance'
+            exp_annotations:
+              summary: 'Сверка ledger нашла расхождения (проверка balance)'
+              description: 'Расхождений в последней сверке: 2. Сверка ничего не исправляет; идентификаторы в ERROR-логе account-service, порядок разбора — README.'
+
+  - name: 'LedgerMismatch: расхождение исправлено и алерт гаснет'
+    interval: 10s
+    input_series:
+      - series: 'ledger_reconciliation_mismatches{job="account-service", check="unbalanced_journal"}'
+        values: '0x6 1x12 0x20'
+    alert_rule_test:
+      - eval_time: 2m30s
+        alertname: LedgerMismatch
+        exp_alerts:
+          - exp_labels:
+              severity: 'critical'
+              job: 'account-service'
+              check: 'unbalanced_journal'
+            exp_annotations:
+              summary: 'Сверка ledger нашла расхождения (проверка unbalanced_journal)'
+              description: 'Расхождений в последней сверке: 1. Сверка ничего не исправляет; идентификаторы в ERROR-логе account-service, порядок разбора — README.'
+      - eval_time: 5m
+        alertname: LedgerMismatch
+        exp_alerts: []
+
+  - name: 'LedgerMismatch: короткий всплеск меньше минуты не считается'
+    interval: 10s
+    input_series:
+      - series: 'ledger_reconciliation_mismatches{job="account-service", check="balance"}'
+        values: '0x6 1x3 0x30'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LedgerMismatch
+        exp_alerts: []
+
+  - name: 'LedgerReconciliationStale: сверка перестала завершаться'
+    interval: 10s
+    input_series:
+      # время успеха растёт каждые 10 с, на 300 с останавливается
+      - series: 'ledger_reconciliation_last_success_seconds{job="account-service"}'
+        values: '0+10x30 300x150'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LedgerReconciliationStale
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: LedgerReconciliationStale
+        exp_alerts:
+          - exp_labels:
+              severity: 'warning'
+              job: 'account-service'
+            exp_annotations:
+              summary: 'Сверка ledger давно не завершалась успешно'
+              description: 'С последней успешной сверки прошло 25m 0s (порог 20m). Либо она выключена, либо зависла, либо падает.'
+
+  - name: 'LedgerReconciliationStale: свежие успехи и NaN до первой сверки'
+    interval: 10s
+    input_series:
+      - series: 'ledger_reconciliation_last_success_seconds{job="account-service"}'
+        values: '0+10x180'
+      - series: 'ledger_reconciliation_last_success_seconds{job="other"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LedgerReconciliationStale
+        exp_alerts: []
+
+  - name: 'LedgerReconciliationFailing: проход завершился ошибкой'
+    interval: 10s
+    input_series:
+      - series: 'ledger_reconciliation_runs_total{job="account-service", result="error"}'
+        values: '0x6 1x30'
+      - series: 'ledger_reconciliation_runs_total{job="account-service", result="success"}'
+        values: '0+1x36'
+    alert_rule_test:
+      - eval_time: 50s
+        alertname: LedgerReconciliationFailing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LedgerReconciliationFailing
+        exp_alerts:
+          - exp_labels:
+              severity: 'warning'
+              job: 'account-service'
+              result: 'error'
+            exp_annotations:
+              summary: 'Проходы сверки ledger завершаются ошибкой'
+              description: 'За последние 15 минут были неудачные проходы сверки (чаще всего база недоступна). Причина в логе account-service.'
+
+  - name: 'LedgerReconciliationFailing: только успешные проходы'
+    interval: 10s
+    input_series:
+      - series: 'ledger_reconciliation_runs_total{job="account-service", result="error"}'
+        values: '0x36'
+      - series: 'ledger_reconciliation_runs_total{job="account-service", result="success"}'
+        values: '0+1x36'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LedgerReconciliationFailing
         exp_alerts: []

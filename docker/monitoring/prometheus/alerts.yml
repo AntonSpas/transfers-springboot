@@ -94,3 +94,34 @@ groups:
         annotations:
           summary: "Уведомления переходят в FAILED"
           description: "За последние 5 минут есть уведомления, у которых кончились попытки отправки."
+
+  # Сверка ledger (account-service): расхождения между балансами, проводками и журналами.
+  # Метрики регистрируются при старте, поэтому ряды есть всегда, но до первой успешной сверки время успеха равно NaN
+  # и ни одно сравнение не срабатывает: для такого случая есть правило о неудачных проходах.
+  - name: ledger
+    rules:
+      - alert: LedgerMismatch
+        expr: sum by (job, check) (ledger_reconciliation_mismatches) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Сверка ledger нашла расхождения (проверка {{ $labels.check }})"
+          description: "Расхождений в последней сверке: {{ $value }}. Сверка ничего не исправляет; идентификаторы в ERROR-логе account-service, порядок разбора — README."
+
+      # 20 минут = четыре интервала сверки по умолчанию (5 минут); при другом интервале порог нужно менять вместе с ним
+      - alert: LedgerReconciliationStale
+        expr: time() - ledger_reconciliation_last_success_seconds > 1200
+        labels:
+          severity: warning
+        annotations:
+          summary: "Сверка ledger давно не завершалась успешно"
+          description: "С последней успешной сверки прошло {{ $value | humanizeDuration }} (порог 20m). Либо она выключена, либо зависла, либо падает."
+
+      - alert: LedgerReconciliationFailing
+        expr: increase(ledger_reconciliation_runs_total{result="error"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Проходы сверки ledger завершаются ошибкой"
+          description: "За последние 15 минут были неудачные проходы сверки (чаще всего база недоступна). Причина в логе account-service."
