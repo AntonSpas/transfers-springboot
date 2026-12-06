@@ -28,6 +28,16 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Короткие таймауты: недоступный Redis не должен задерживать запросы (отказ в командах при разрыве задан в BalanceCacheConfig)
+      timeout: 200ms
+      connect-timeout: 200ms
+      # Redis только для кэша; репозиториев Spring Data Redis нет
+      repositories:
+        enabled: false
 
 # Описание публичного API и Swagger UI (/swagger-ui.html, /v3/api-docs). Открыты без токена.
 springdoc:
@@ -58,6 +68,11 @@ app:
       # Периодическая сверка ledger с балансами (только чтение, ничего не исправляет); false отключает запуск по расписанию.
       enabled: ${LEDGER_RECONCILIATION_ENABLED:true}
       interval: 5m
+  balance-cache:
+    # Кэш GET /accounts/{id}/balance в Redis; false отключает его целиком (чтение из базы, Redis не вызывается).
+    # ttl — предел устаревания, если Redis был недоступен в момент записи после коммита.
+    enabled: ${BALANCE_CACHE_ENABLED:true}
+    ttl: 30s
 management:
   endpoints:
     web:
@@ -73,3 +88,7 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    redis:
+      # Redis — необязательная ускоряющая часть: его сбой не должен делать сервис unhealthy и перезапускать контейнер
+      enabled: false

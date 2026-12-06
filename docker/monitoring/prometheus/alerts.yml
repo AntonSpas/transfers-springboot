@@ -125,3 +125,19 @@ groups:
         annotations:
           summary: "Проходы сверки ledger завершаются ошибкой"
           description: "За последние 15 минут были неудачные проходы сверки (чаще всего база недоступна). Причина в логе account-service."
+
+  # Отставание потребителя Kafka (notification-service). Метрика появляется, когда потребитель подключён к топику;
+  # NaN отбрасывается условием >= 0, а пока ряда нет, выражение пустое и алерт молчит.
+  # Срабатывает, когда отставание не опускалось ниже порога все 10 минут подряд (и так 5 минут): при кратковременном
+  # всплеске под нагрузкой алерта нет, при остановившемся потребителе есть. Порог 1000 записей подобран для локального запуска.
+  # Первое, что нужно сохранить при срабатывании: логи notification-service и kafka и вывод kafka-consumer-groups --describe (README).
+  - name: kafka
+    rules:
+      - alert: NotificationConsumerLagNotDraining
+        expr: min_over_time((sum by (job, topic) (kafka_consumer_fetch_manager_records_lag{job="notification-service"} >= 0))[10m:1m]) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Отставание потребителя Kafka не уменьшается"
+          description: "Отставание группы notification-service по топику {{ $labels.topic }} держится выше 1000 записей не меньше 10 минут. Если нагрузки уже нет, потребитель, вероятно, зависает: сохраните логи сервисов и вывод kafka-consumer-groups --describe до перезапуска."

@@ -57,7 +57,7 @@ services:
       retries: 10
 
   kafka:
-    image: apache/kafka:4.1.1
+    image: apache/kafka:4.1.2
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -98,6 +98,11 @@ services:
       ACCOUNT_DB_LOCK_TIMEOUT: ${ACCOUNT_DB_LOCK_TIMEOUT:-5s}
       # Периодическая сверка ledger с балансами (раз в 5 минут, интервал — в application.yml); false отключает её
       LEDGER_RECONCILIATION_ENABLED: ${LEDGER_RECONCILIATION_ENABLED:-true}
+      # Кэш баланса в Redis (GET /accounts/{id}/balance); false отключает его (ttl — в application.yml).
+      # Redis необязателен для работы: при его сбое баланс читается из базы, /actuator/health не меняется.
+      BALANCE_CACHE_ENABLED: ${BALANCE_CACHE_ENABLED:-true}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       # Ключи RS256 (создаёт scripts/gen-keys.sh). Пути здесь — внутри контейнера и не зависят от .env:
       # хостовые пути из .env (для запуска из IDE) в контейнер не попадают.
       JWT_PRIVATE_KEY_PATH: /keys/private.pem
