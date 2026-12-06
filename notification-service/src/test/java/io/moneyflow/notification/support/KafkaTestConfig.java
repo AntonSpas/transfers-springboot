@@ -24,7 +24,7 @@ public class KafkaTestConfig {
     @Bean
     @ServiceConnection
     KafkaContainer kafkaContainer() {
-        return new KafkaContainer("apache/kafka:4.1.1");
+        return new KafkaContainer("apache/kafka:4.1.2");
     }
 
     @Bean

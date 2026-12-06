@@ -49,7 +49,7 @@ import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * Публикация outbox на живом брокере Kafka (Testcontainers, образ {@code apache/kafka:4.1.1}): единственный
+ * Публикация outbox на живом брокере Kafka (Testcontainers, образ {@code apache/kafka:4.1.2}): единственный
  * тестовый класс со вторым контекстом. Проходы публикации вызываются напрямую ({@code runOnce()}), топик читается
  * обычным {@code KafkaConsumer} с уникальной группой и {@code auto.offset.reset=earliest}. Топик и база общие для
  * всех тестов класса, поэтому каждый тест выбирает из топика только записи со своими ключами.

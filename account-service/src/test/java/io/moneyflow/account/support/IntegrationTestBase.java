@@ -48,10 +48,13 @@ import java.util.function.IntFunction;
  *
  * <p>Плановая сверка ledger выключена: тесты создают данные в обход сервисов и проверяют сверку вызовом
  * {@code runOnce()} напрямую, а фоновый проход менял бы метрики посреди теста.
+ *
+ * <p>Redis (кэш баланса) тоже один контейнер на прогон. Таймаут команд в тестах 1 с вместо 200 мс из application.yml:
+ * медленная машина не должна давать ложные ошибки кэша. Тест недоступности ставит контейнер на паузу.
  */
-@SpringBootTest(properties = "app.ledger.reconciliation.enabled=false")
+@SpringBootTest(properties = {"app.ledger.reconciliation.enabled=false", "spring.data.redis.timeout=1s"})
 @AutoConfigureMockMvc
-@Import({PostgresTestConfig.class, JwtTestConfig.class})
+@Import({PostgresTestConfig.class, RedisTestConfig.class, JwtTestConfig.class})
 public abstract class IntegrationTestBase {
 
     /** Заведомо больше допуска рассинхрона часов декодера (по умолчанию 60 секунд). */

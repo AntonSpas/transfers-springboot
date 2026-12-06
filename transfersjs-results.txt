@@ -1,0 +1,198 @@
+--- docker stats ---
+относится к Блок 1: кэш ВКЛ
+$ docker stats --no-stream
+CONTAINER ID   NAME                                          CPU %     MEM USAGE / LIMIT   MEM %     NET I/O           BLOCK I/O         PIDS
+b2b49648cf15   transfers-springboot-k6-run-8474a4996762      29.01%    34.81MiB / 1GiB     3.40%     7.02MB / 8.69MB   0B / 0B           17
+a35f68753a8b   transfers-springboot-transfer-service-1       233.95%   451.5MiB / 512MiB   88.18%    53.9MB / 58.7MB   11.7MB / 139kB    65
+5d35fdecc9b5   transfers-springboot-notification-service-1   23.08%    350.9MiB / 512MiB   68.54%    5.35MB / 7.73MB   88.6MB / 172kB    47
+ed07e86a05cd   transfers-springboot-account-service-1        157.59%   454MiB / 512MiB     88.67%    68.3MB / 103MB    38.3MB / 139kB    41
+9d7c0862113b   transfers-springboot-grafana-1                2.86%     391.3MiB / 512MiB   76.43%    19.1kB / 35kB     4.75GB / 261MB    170
+97bcf34ec33b   transfers-springboot-kafka-1                  27.02%    475.3MiB / 768MiB   61.89%    6.64MB / 3.42MB   220MB / 9.07MB    105
+7f6338aa4761   transfers-springboot-postgres-1               182.85%   207.4MiB / 384MiB   54.02%    77.4MB / 66MB     91.4MB / 424MB    36
+42cc62e533fc   transfers-springboot-redis-1                  6.84%     12.62MiB / 160MiB   7.89%     9.74MB / 3.45MB   69.6MB / 61.4kB   6
+31c00cebe8bb   transfers-springboot-prometheus-1             1.01%     37.02MiB / 256MiB   14.46%    8.62MB / 108kB    104MB / 492kB     15
+
+относится к Блок 2: кэш ВЫКЛ
+$ docker stats --no-stream
+CONTAINER ID   NAME                                          CPU %     MEM USAGE / LIMIT   MEM %     NET I/O           BLOCK I/O         PIDS
+bcb37b694884   transfers-springboot-k6-run-57f6c20a7063      26.07%    32.67MiB / 1GiB     3.19%     3.95MB / 4.94MB   0B / 0B           17
+1e18eea02b89   transfers-springboot-account-service-1        227.51%   421.7MiB / 512MiB   82.36%    32.7MB / 48.5MB   14.5MB / 143kB    40
+a35f68753a8b   transfers-springboot-transfer-service-1       158.09%   482.7MiB / 512MiB   94.28%    434MB / 468MB     11.7MB / 827kB    63
+5d35fdecc9b5   transfers-springboot-notification-service-1   18.48%    369.7MiB / 512MiB   72.20%    107MB / 104MB     88.6MB / 852kB    47
+9d7c0862113b   transfers-springboot-grafana-1                39.90%    346.3MiB / 512MiB   67.64%    290kB / 415kB     12.8GB / 435MB    177
+97bcf34ec33b   transfers-springboot-kafka-1                  114.53%   576.2MiB / 768MiB   75.02%    64.8MB / 57.5MB   221MB / 54.8MB    123
+7f6338aa4761   transfers-springboot-postgres-1               171.59%   298.3MiB / 384MiB   77.69%    614MB / 460MB     1.32GB / 3.86GB   36
+42cc62e533fc   transfers-springboot-redis-1                  0.29%     11.88MiB / 160MiB   7.42%     58MB / 13.3MB     69.6MB / 225kB    6
+31c00cebe8bb   transfers-springboot-prometheus-1             1.20%     50.12MiB / 256MiB   19.58%    41.4MB / 578kB    104MB / 2.57MB    17
+
+
+--- Блок 1: кэш ВКЛ ---
+$ for n in 1 2 3; do
+  docker compose run --rm -T k6 run --quiet -o experimental-prometheus-rw transfers.js | tee -a load-results-transfers-on-1.txt
+  sleep 60
+done
+Container transfers-springboot-k6-run-8474a4996762 Creating
+Container transfers-springboot-k6-run-8474a4996762 Created
+time="2026-12-05T13:25:53Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T13:26:00Z" level=info msg="Подготовка завершена: пользователей 100, секунд 7" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=23872 в_секунду=198.9 мс: avg=99.9 p50=92.4 p95=164.2 p99=221.2 max=636.4
+переводы: COMPLETED=23872 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+Container transfers-springboot-k6-run-bad22b028de1 Creating
+Container transfers-springboot-k6-run-bad22b028de1 Created
+time="2026-12-05T13:29:03Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T13:29:08Z" level=info msg="Подготовка завершена: пользователей 100, секунд 6" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=31335 в_секунду=261.1 мс: avg=76.1 p50=71.8 p95=113.1 p99=142.7 max=386.3
+переводы: COMPLETED=31335 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+Container transfers-springboot-k6-run-40952d35eb90 Creating
+Container transfers-springboot-k6-run-40952d35eb90 Created
+time="2026-12-05T13:32:10Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T13:32:16Z" level=info msg="Подготовка завершена: пользователей 100, секунд 6" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=31288 в_секунду=260.7 мс: avg=76.2 p50=71.3 p95=115.4 p99=146.3 max=372.4
+переводы: COMPLETED=31288 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+
+
+--- Блок 2: кэш ВЫКЛ ---
+$ for n in 1 2 3; do
+  docker compose run --rm -T k6 run --quiet -o experimental-prometheus-rw transfers.js | tee -a load-results-transfers-off-1.txt
+  sleep 60
+done
+Container transfers-springboot-k6-run-57f6c20a7063 Creating
+Container transfers-springboot-k6-run-57f6c20a7063 Created
+time="2026-12-05T13:40:05Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T13:40:14Z" level=info msg="Подготовка завершена: пользователей 100, секунд 9" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=27018 в_секунду=225.2 мс: avg=88.3 p50=82.3 p95=142.3 p99=184.7 max=304.1
+переводы: COMPLETED=27018 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+Container transfers-springboot-k6-run-e082e1174568 Creating
+Container transfers-springboot-k6-run-e082e1174568 Created
+time="2026-12-05T13:43:16Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T13:43:22Z" level=info msg="Подготовка завершена: пользователей 100, секунд 7" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=28938 в_секунду=241.2 мс: avg=82.5 p50=76.5 p95=130.9 p99=181.4 max=329.3
+переводы: COMPLETED=28938 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+Container transfers-springboot-k6-run-9417fb2026de Creating
+Container transfers-springboot-k6-run-9417fb2026de Created
+time="2026-12-05T13:46:25Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T13:46:33Z" level=info msg="Подготовка завершена: пользователей 100, секунд 9" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=24943 в_секунду=207.9 мс: avg=95.7 p50=87.1 p95=157.8 p99=227.5 max=919.7
+переводы: COMPLETED=24943 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+
+
+--- Блок 3: кэш ВКЛ ---
+$ for n in 1 2 3; do
+  docker compose run --rm -T k6 run --quiet -o experimental-prometheus-rw transfers.js | tee -a load-results-transfers-on-2.txt
+  sleep 60
+done
+Container transfers-springboot-k6-run-ed5b4ffe1627 Creating
+Container transfers-springboot-k6-run-ed5b4ffe1627 Created
+time="2026-12-05T13:54:09Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T13:54:18Z" level=info msg="Подготовка завершена: пользователей 100, секунд 8" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=22800 в_секунду=190.0 мс: avg=104.7 p50=96.2 p95=175.8 p99=235.3 max=476.5
+переводы: COMPLETED=22800 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+Container transfers-springboot-k6-run-52e431848a97 Creating
+Container transfers-springboot-k6-run-52e431848a97 Created
+time="2026-12-05T13:57:20Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T13:57:26Z" level=info msg="Подготовка завершена: пользователей 100, секунд 6" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=24110 в_секунду=200.9 мс: avg=99.0 p50=89.7 p95=160.7 p99=259.8 max=985.1
+переводы: COMPLETED=24110 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+Container transfers-springboot-k6-run-2eb6a2b854e2 Creating
+Container transfers-springboot-k6-run-2eb6a2b854e2 Created
+time="2026-12-05T14:00:28Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T14:00:35Z" level=info msg="Подготовка завершена: пользователей 100, секунд 7" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=24222 в_секунду=201.8 мс: avg=98.6 p50=91.6 p95=157.9 p99=211.0 max=371.0
+переводы: COMPLETED=24222 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+
+
+--- Блок 4: кэш ВЫКЛ ---
+for n in 1 2 3; do
+  docker compose run --rm -T k6 run --quiet -o experimental-prometheus-rw transfers.js | tee -a load-results-transfers-off-2.txt
+  sleep 60
+done
+Container transfers-springboot-k6-run-55dce835e033 Creating
+Container transfers-springboot-k6-run-55dce835e033 Created
+time="2026-12-05T14:08:52Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T14:08:59Z" level=info msg="Подготовка завершена: пользователей 100, секунд 7" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=26053 в_секунду=217.1 мс: avg=91.6 p50=84.7 p95=141.8 p99=192.6 max=1495.8
+переводы: COMPLETED=26053 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+Container transfers-springboot-k6-run-1483816b0a61 Creating
+Container transfers-springboot-k6-run-1483816b0a61 Created
+time="2026-12-05T14:12:01Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T14:12:10Z" level=info msg="Подготовка завершена: пользователей 100, секунд 9" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=24437 в_секунду=203.6 мс: avg=97.7 p50=90.3 p95=152.3 p99=221.5 max=993.6
+переводы: COMPLETED=24437 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+Container transfers-springboot-k6-run-32e51c9b5684 Creating
+Container transfers-springboot-k6-run-32e51c9b5684 Created
+time="2026-12-05T14:15:12Z" level=warning msg="experimental-prometheus-rw output has been deprecated and is planned for removal in k6 v3. We recommend using opentelemetry for all your metrics output."
+time="2026-12-05T14:15:20Z" level=info msg="Подготовка завершена: пользователей 100, секунд 7" source=console
+
+=== РЕЗУЛЬТАТ ===
+сценарий=transfers users=100 vus=20 duration=2m history_deposits=20
+перевод: запросов=23380 в_секунду=194.8 мс: avg=102.2 p50=94.9 p95=162.8 p99=227.9 max=525.9
+переводы: COMPLETED=23380 PENDING=0 FAILED=0
+ошибки_http=0.00% проверки=100.00%
+пороги соблюдены
+
+
+$ docker inspect --format '{{.Name}} RestartCount={{.RestartCount}} OOMKilled={{.State.OOMKilled}}' $(docker compose --profile apps ps -q)
+/transfers-springboot-account-service-1 RestartCount=0 OOMKilled=false
+/transfers-springboot-grafana-1 RestartCount=0 OOMKilled=false
+/transfers-springboot-kafka-1 RestartCount=0 OOMKilled=false
+/transfers-springboot-notification-service-1 RestartCount=0 OOMKilled=false
+/transfers-springboot-postgres-1 RestartCount=0 OOMKilled=false
+/transfers-springboot-prometheus-1 RestartCount=0 OOMKilled=false
+/transfers-springboot-redis-1 RestartCount=0 OOMKilled=false
+/transfers-springboot-transfer-service-1 RestartCount=0 OOMKilled=false
+

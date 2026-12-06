@@ -51,7 +51,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
- * Потребитель на живом брокере Kafka (Testcontainers, образ {@code apache/kafka:4.1.1}): единственный тестовый
+ * Потребитель на живом брокере Kafka (Testcontainers, образ {@code apache/kafka:4.1.2}): единственный тестовый
  * класс со вторым контекстом. Сообщения публикуются обычным {@code KafkaTemplate} с ключом, заголовком
  * {@code event-type} и JSON, который собирает {@code ObjectMapper} из записей {@code events-contract}, то есть так же,
  * как публикует {@code transfer-service} (это же проверка совместимости контракта). Результат ждёт Awaitility,

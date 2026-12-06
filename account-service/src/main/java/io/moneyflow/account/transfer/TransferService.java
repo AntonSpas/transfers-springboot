@@ -8,6 +8,7 @@ import io.moneyflow.account.account.CurrencyRepository;
 import io.moneyflow.account.account.UnsupportedCurrencyException;
 import io.moneyflow.account.audit.AuditActions;
 import io.moneyflow.account.audit.AuditService;
+import io.moneyflow.account.cache.BalanceCache;
 import io.moneyflow.account.ledger.LedgerService;
 import io.moneyflow.account.transaction.AccountTransaction;
 import io.moneyflow.account.transaction.AccountTransactionRepository;
@@ -31,14 +32,17 @@ public class TransferService {
     private final AuditService audit;
     private final CurrencyRepository currencies;
     private final LedgerService ledger;
+    private final BalanceCache balanceCache;
 
     public TransferService(AccountRepository accounts, AccountTransactionRepository transactions,
-                           AuditService audit, CurrencyRepository currencies, LedgerService ledger) {
+                           AuditService audit, CurrencyRepository currencies, LedgerService ledger,
+                           BalanceCache balanceCache) {
         this.accounts = accounts;
         this.transactions = transactions;
         this.audit = audit;
         this.currencies = currencies;
         this.ledger = ledger;
+        this.balanceCache = balanceCache;
     }
 
     /**
@@ -111,6 +115,8 @@ public class TransferService {
                 AccountTransaction.transferCredit(to.getId(), normalized, to.getBalance(), transferId));
         ledger.recordTransfer(transferId, currency, normalized,
                 from.getId(), debit.getId(), to.getId(), credit.getId());
+        // новые значения обоих счетов для кэша баланса записываются после коммита (повтор и откат ничего не пишут)
+        balanceCache.storeAfterCommit(from, to);
 
         audit.record(initiatorId, AuditActions.TRANSFER, "TRANSFER", transferId,
                 Map.of("fromAccountId", fromAccountId.toString(),

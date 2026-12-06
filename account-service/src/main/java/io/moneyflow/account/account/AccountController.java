@@ -1,6 +1,7 @@
 package io.moneyflow.account.account;
 
 import io.moneyflow.account.auth.CurrentUser;
+import io.moneyflow.account.cache.BalanceQueryService;
 import io.moneyflow.account.common.ApiError;
 import io.moneyflow.account.config.OpenApiConfig;
 import io.moneyflow.account.transaction.TransactionResponse;
@@ -38,9 +39,11 @@ import java.util.UUID;
 public class AccountController {
 
     private final AccountService service;
+    private final BalanceQueryService balances;
 
-    public AccountController(AccountService service) {
+    public AccountController(AccountService service, BalanceQueryService balances) {
         this.service = service;
+        this.balances = balances;
     }
 
     /** Владелец нового счёта — пользователь из токена. */
@@ -80,7 +83,7 @@ public class AccountController {
         return AccountResponse.from(service.getOwnedAccount(id, CurrentUser.id(jwt)));
     }
 
-    @Operation(summary = "Баланс счёта")
+    @Operation(summary = "Баланс счёта", description = "Может отдаваться из кэша (Redis); после пополнения и перевода значение обновляется сразу после коммита, предел устаревания при недоступном Redis — TTL (по умолчанию 30 с).")
     @ApiResponse(responseCode = "200", description = "Баланс")
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: счёт принадлежит другому пользователю",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
@@ -88,7 +91,7 @@ public class AccountController {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @GetMapping("/{id}/balance")
     public BalanceResponse balance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return BalanceResponse.from(service.getOwnedAccount(id, CurrentUser.id(jwt)));
+        return balances.getBalance(id, CurrentUser.id(jwt));
     }
 
     /**

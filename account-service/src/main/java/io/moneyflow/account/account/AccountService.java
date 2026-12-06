@@ -3,6 +3,7 @@ package io.moneyflow.account.account;
 import io.moneyflow.account.audit.AuditActions;
 import io.moneyflow.account.audit.AuditService;
 import io.moneyflow.account.auth.UserRepository;
+import io.moneyflow.account.cache.BalanceCache;
 import io.moneyflow.account.ledger.LedgerService;
 import io.moneyflow.account.transaction.AccountTransaction;
 import io.moneyflow.account.transaction.AccountTransactionRepository;
@@ -28,16 +29,18 @@ public class AccountService {
     private final AccountTransactionRepository transactions;
     private final AuditService audit;
     private final LedgerService ledger;
+    private final BalanceCache balanceCache;
 
     public AccountService(AccountRepository accounts, CurrencyRepository currencies,
                           UserRepository users, AccountTransactionRepository transactions,
-                          AuditService audit, LedgerService ledger) {
+                          AuditService audit, LedgerService ledger, BalanceCache balanceCache) {
         this.accounts = accounts;
         this.currencies = currencies;
         this.users = users;
         this.transactions = transactions;
         this.audit = audit;
         this.ledger = ledger;
+        this.balanceCache = balanceCache;
     }
 
     /**
@@ -144,6 +147,8 @@ public class AccountService {
         AccountTransaction tx = transactions.save(
                 AccountTransaction.deposit(account.getId(), normalized, account.getBalance(), idempotencyKey));
         ledger.recordDeposit(account.getId(), account.getCurrency(), normalized, tx.getId());
+        // новое значение для кэша баланса записывается после коммита; повтор по ключу сюда не доходит, откат ничего не пишет
+        balanceCache.storeAfterCommit(account);
         audit.record(userId, AuditActions.DEPOSIT, "ACCOUNT", account.getId(),
                 Map.of("amount", normalized.toPlainString(),
                         "currency", account.getCurrency(),

@@ -542,3 +542,51 @@ tests:
       - eval_time: 5m
         alertname: LedgerReconciliationFailing
         exp_alerts: []
+
+  - name: 'NotificationConsumerLagNotDraining: отставание растёт и не убывает'
+    interval: 10s
+    input_series:
+      - series: 'kafka_consumer_fetch_manager_records_lag{job="notification-service", client_id="c1", topic="transfers_events_v1", partition="0"}'
+        values: '0+300x240'
+      - series: 'kafka_consumer_fetch_manager_records_lag{job="notification-service", client_id="c2", topic="transfers_events_v1", partition="1"}'
+        values: '0+300x240'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: NotificationConsumerLagNotDraining
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: NotificationConsumerLagNotDraining
+        exp_alerts:
+          - exp_labels:
+              severity: 'warning'
+              job: 'notification-service'
+              topic: 'transfers_events_v1'
+            exp_annotations:
+              summary: 'Отставание потребителя Kafka не уменьшается'
+              description: 'Отставание группы notification-service по топику transfers_events_v1 держится выше 1000 записей не меньше 10 минут. Если нагрузки уже нет, потребитель, вероятно, зависает: сохраните логи сервисов и вывод kafka-consumer-groups --describe до перезапуска.'
+
+  - name: 'NotificationConsumerLagNotDraining: всплеск, который рассасывается'
+    interval: 10s
+    input_series:
+      - series: 'kafka_consumer_fetch_manager_records_lag{job="notification-service", client_id="c1", topic="transfers_events_v1", partition="0"}'
+        values: '0+500x18 9000x12 0x200'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: NotificationConsumerLagNotDraining
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: NotificationConsumerLagNotDraining
+        exp_alerts: []
+
+  - name: 'NotificationConsumerLagNotDraining: нет ряда и NaN'
+    interval: 10s
+    input_series:
+      - series: 'kafka_consumer_fetch_manager_records_lag{job="notification-service", client_id="c1", topic="transfers_events_v1", partition="0"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: NotificationConsumerLagNotDraining
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: NotificationConsumerLagNotDraining
+        exp_alerts: []
