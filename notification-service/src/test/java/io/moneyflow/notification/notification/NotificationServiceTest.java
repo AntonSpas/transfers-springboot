@@ -33,7 +33,7 @@ class NotificationServiceTest extends IntegrationTestBase {
 
     private static TransferCompletedEvent completed(UUID eventId, UUID initiatorId, UUID toOwnerId) {
         return new TransferCompletedEvent(eventId, UUID.randomUUID(), initiatorId, UUID.randomUUID(), UUID.randomUUID(),
-                new BigDecimal("100.50"), "EUR", Instant.now(), toOwnerId);
+                new BigDecimal("100.50"), "EUR", Instant.now(), toOwnerId, null);
     }
 
     private static TransferFailedEvent failed(UUID eventId, UUID initiatorId, String reason) {

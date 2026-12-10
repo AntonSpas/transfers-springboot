@@ -98,6 +98,7 @@ class TransferCreateApiTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.fromAccountId").value(from.toString()))
                 .andExpect(jsonPath("$.toAccountId").value(to.toString()))
                 .andExpect(jsonPath("$.amount").value(10.5))
+                .andExpect(jsonPath("$.fee").value(0.0))
                 .andExpect(jsonPath("$.currency").value("USD"))
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.failureReason").doesNotExist())
@@ -111,6 +112,45 @@ class TransferCreateApiTest extends IntegrationTestBase {
         JsonNode sent = accountMock.requests().get(0);
         assertThat(sent.get("transferId").asText()).as("transferId выдан transfer-service").isEqualTo(stored.getId().toString());
         accountMock.verify();
+    }
+
+    @Test
+    void feeFromAccountServiceIsReturnedAndStored() throws Exception {
+        accountMock.expectCall(once()).andRespond(accountMock.createdWithFee("0.1100"));
+
+        MvcResult result = createTransfer(newKey(), validBody())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.amount").value(10.5))
+                .andExpect(jsonPath("$.fee").value(0.11))
+                .andReturn();
+
+        assertThat(stored(result).getFee()).isEqualByComparingTo("0.11");
+        accountMock.verify();
+    }
+
+    @Test
+    void responseOfOlderAccountServiceWithoutFeeMeansZeroFee() throws Exception {
+        accountMock.expectCall(once()).andRespond(accountMock.createdWithoutFeeField());
+
+        MvcResult result = createTransfer(newKey(), validBody())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.fee").value(0.0))
+                .andReturn();
+
+        assertThat(stored(result).getFee()).isEqualByComparingTo("0");
+        accountMock.verify();
+    }
+
+    @Test
+    void refusalHasZeroFee() throws Exception {
+        accountMock.expectCall(once()).andRespond(accountMock.error(422, "INSUFFICIENT_FUNDS"));
+
+        createTransfer(newKey(), validBody())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.fee").value(0.0));
     }
 
     @ParameterizedTest

@@ -72,7 +72,11 @@ class TransferProcessorOutboxIntegrationTest extends IntegrationTestBase {
     }
 
     private static AccountCallResult.Completed completed(Transfer t, UUID toOwner) {
-        return new AccountCallResult.Completed(new InternalTransferResult(t.getId(), t.getInitiatorId(), toOwner));
+        return completed(t, toOwner, null);
+    }
+
+    private static AccountCallResult.Completed completed(Transfer t, UUID toOwner, BigDecimal fee) {
+        return new AccountCallResult.Completed(new InternalTransferResult(t.getId(), t.getInitiatorId(), toOwner, fee));
     }
 
     private List<OutboxEvent> eventsOf(Transfer t) {
@@ -106,6 +110,44 @@ class TransferProcessorOutboxIntegrationTest extends IntegrationTestBase {
         assertThat(event.toOwnerId()).as("владелец получателя из ответа account-service").isEqualTo(toOwner);
         assertThat(event.occurredAt()).as("время события равно времени смены статуса").isEqualTo(finalState.getUpdatedAt());
         assertThat(stored.getCreatedAt()).isEqualTo(finalState.getUpdatedAt());
+    }
+
+    @Test
+    void completedEventCarriesTheFeeOfAccountService() throws Exception {
+        Transfer t = create();
+        when(client.transfer(any())).thenReturn(completed(t, UUID.randomUUID(), new BigDecimal("0.1100")));
+
+        processor.process(t.getId());
+
+        OutboxEvent stored = eventsOf(t).get(0);
+        TransferCompletedEvent event = objectMapper.readValue(stored.getPayload(), TransferCompletedEvent.class);
+        assertThat(event.amount()).as("сумма события без комиссии").isEqualByComparingTo("10.5");
+        assertThat(event.fee()).isEqualByComparingTo("0.11");
+        assertThat(repository.findById(t.getId()).orElseThrow().getFee()).isEqualByComparingTo("0.11");
+        assertThat(objectMapper.readTree(stored.getPayload()).has("fee")).isTrue();
+    }
+
+    @Test
+    void completedEventWithoutFeeInAccountResponseHasZeroFee() throws Exception {
+        Transfer t = create();
+        when(client.transfer(any())).thenReturn(completed(t, UUID.randomUUID()));
+
+        processor.process(t.getId());
+
+        TransferCompletedEvent event =
+                objectMapper.readValue(eventsOf(t).get(0).getPayload(), TransferCompletedEvent.class);
+        assertThat(event.fee()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void failedEventHasNoFee() throws Exception {
+        Transfer t = create();
+        when(client.transfer(any())).thenReturn(new AccountCallResult.Rejected("INSUFFICIENT_FUNDS"));
+
+        processor.process(t.getId());
+
+        assertThat(objectMapper.readTree(eventsOf(t).get(0).getPayload()).has("fee")).isFalse();
+        assertThat(repository.findById(t.getId()).orElseThrow().getFee()).isEqualByComparingTo("0");
     }
 
     @Test

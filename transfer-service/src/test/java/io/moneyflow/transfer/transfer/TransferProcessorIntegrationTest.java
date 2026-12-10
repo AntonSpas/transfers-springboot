@@ -68,7 +68,7 @@ class TransferProcessorIntegrationTest extends IntegrationTestBase {
     }
 
     private AccountCallResult.Completed completed(Transfer t) {
-        return new AccountCallResult.Completed(new InternalTransferResult(t.getId(), t.getInitiatorId(), UUID.randomUUID()));
+        return new AccountCallResult.Completed(new InternalTransferResult(t.getId(), t.getInitiatorId(), UUID.randomUUID(), null));
     }
 
     @Test

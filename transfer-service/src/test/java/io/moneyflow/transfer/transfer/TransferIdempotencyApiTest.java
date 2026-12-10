@@ -77,6 +77,24 @@ class TransferIdempotencyApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void repeatOfCompletedTransferWithFeeReturnsTheStoredFeeWithoutNewCall() throws Exception {
+        String key = newKey();
+        accountMock.expectCall(once()).andRespond(accountMock.createdWithFee("0.1100"));
+        send(user, key, body("10.5", "USD"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fee").value(0.11));
+
+        send(user, key, body("10.5", "USD"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.amount").value(10.5))
+                .andExpect(jsonPath("$.fee").value(0.11));
+
+        assertThat(accountMock.requests()).hasSize(1);
+        accountMock.verify();
+    }
+
+    @Test
     void repeatOfFailedTransferGives200WithFailureReason() throws Exception {
         String key = newKey();
         accountMock.expectCall(once()).andRespond(accountMock.error(422, "INSUFFICIENT_FUNDS"));

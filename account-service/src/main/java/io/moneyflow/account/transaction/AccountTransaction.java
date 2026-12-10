@@ -88,6 +88,20 @@ public class AccountTransaction {
                 requireTransferId(transferId), null);
     }
 
+    /** Возврат: списание со счёта получателя исходного перевода (сумма перевода). */
+    public static AccountTransaction reversalDebit(UUID accountId, BigDecimal amount,
+                                                   BigDecimal balanceAfter, UUID transferId) {
+        return new AccountTransaction(accountId, TransactionType.REVERSAL_DEBIT, amount, balanceAfter,
+                requireTransferId(transferId), null);
+    }
+
+    /** Возврат: зачисление на счёт отправителя исходного перевода (сумма перевода вместе с комиссией). */
+    public static AccountTransaction reversalCredit(UUID accountId, BigDecimal amount,
+                                                    BigDecimal balanceAfter, UUID transferId) {
+        return new AccountTransaction(accountId, TransactionType.REVERSAL_CREDIT, amount, balanceAfter,
+                requireTransferId(transferId), null);
+    }
+
     private static UUID requireTransferId(UUID transferId) {
         if (transferId == null) {
             throw new IllegalArgumentException("transferId is required for transfer transactions");

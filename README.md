@@ -156,7 +156,7 @@ curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $TOKEN" -H 'Co
 | `POST /transfers` `{fromAccountId, toAccountId, amount, currency}` + заголовок `Idempotency-Key` | создать перевод; ключ обязателен, до 100 символов |
 | `GET /transfers/{id}` | перевод (только инициатору) |
 
-Ответ: `{ id, fromAccountId, toAccountId, amount, currency, status, failureReason, createdAt, updatedAt }`, `status` это `PENDING`, `COMPLETED` или `FAILED`.
+Ответ: `{ id, fromAccountId, toAccountId, amount, fee, currency, status, failureReason, createdAt, updatedAt }`, `status` это `PENDING`, `COMPLETED` или `FAILED`. `amount` получает получатель, `fee` отправитель платит сверх суммы (со счёта списывается `amount + fee`); до завершения, при отказе и у переводов без комиссии `fee` равен 0.
 
 Ответы `POST /transfers`:
 

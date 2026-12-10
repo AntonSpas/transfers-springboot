@@ -95,9 +95,9 @@ public class TransferProcessor {
 
         return switch (call) {
             case AccountCallResult.Completed(var result) ->
-                    finalizeTransfer(transferId, TransferStatus.COMPLETED, null, result.toOwnerId());
+                    finalizeTransfer(transferId, TransferStatus.COMPLETED, null, result.toOwnerId(), result.fee());
             case AccountCallResult.Rejected rejected ->
-                    finalizeTransfer(transferId, TransferStatus.FAILED, rejected.reason(), null);
+                    finalizeTransfer(transferId, TransferStatus.FAILED, rejected.reason(), null, null);
             case AccountCallResult.Unavailable unavailable ->
                     new ProcessingResult(current, ProcessingResult.Outcome.PENDING_UNAVAILABLE);
             case AccountCallResult.UpstreamError error ->
@@ -115,13 +115,16 @@ public class TransferProcessor {
      * Так на перевод приходится ровно одно событие.
      *
      * @param toOwnerId владелец счёта зачисления из ответа account-service (только для {@code COMPLETED}, иначе {@code null})
+     * @param fee       комиссия из ответа account-service (только для {@code COMPLETED}, иначе {@code null}); сохраняется
+     *                  в переводе в той же транзакции, что и статус, и попадает в событие
      */
-    private ProcessingResult finalizeTransfer(UUID transferId, TransferStatus target, String reason, UUID toOwnerId) {
+    private ProcessingResult finalizeTransfer(UUID transferId, TransferStatus target, String reason, UUID toOwnerId,
+                                              BigDecimal fee) {
         Transfer result = Objects.requireNonNull(tx.execute(status -> {
             Transfer locked = repository.findByIdForUpdate(transferId)
                     .orElseThrow(() -> new IllegalStateException("Transfer not found: " + transferId));
             Instant now = now();
-            boolean applied = target == TransferStatus.COMPLETED ? locked.complete(now) : locked.fail(reason, now);
+            boolean applied = target == TransferStatus.COMPLETED ? locked.complete(now, fee) : locked.fail(reason, now);
             if (applied) {
                 if (target == TransferStatus.COMPLETED) {
                     outbox.writeTransferCompleted(locked, toOwnerId, now);

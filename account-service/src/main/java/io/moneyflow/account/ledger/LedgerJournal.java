@@ -35,6 +35,10 @@ public class LedgerJournal implements Persistable<UUID> {
     @Column(name = "transfer_id")
     private UUID transferId;
 
+    /** Журнал перевода, который отменяет этот журнал; заполнен только у возврата (вид REVERSAL). */
+    @Column(name = "reverses_journal_id")
+    private UUID reversesJournalId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -44,19 +48,25 @@ public class LedgerJournal implements Persistable<UUID> {
     protected LedgerJournal() {
     }
 
-    private LedgerJournal(UUID id, JournalKind kind, UUID transferId, Instant createdAt) {
+    private LedgerJournal(UUID id, JournalKind kind, UUID transferId, UUID reversesJournalId, Instant createdAt) {
         this.id = id;
         this.kind = kind;
         this.transferId = transferId;
+        this.reversesJournalId = reversesJournalId;
         this.createdAt = createdAt;
     }
 
     static LedgerJournal deposit(Instant createdAt) {
-        return new LedgerJournal(UUID.randomUUID(), JournalKind.DEPOSIT, null, createdAt);
+        return new LedgerJournal(UUID.randomUUID(), JournalKind.DEPOSIT, null, null, createdAt);
     }
 
     static LedgerJournal transfer(UUID transferId, Instant createdAt) {
-        return new LedgerJournal(UUID.randomUUID(), JournalKind.TRANSFER, transferId, createdAt);
+        return new LedgerJournal(UUID.randomUUID(), JournalKind.TRANSFER, transferId, null, createdAt);
+    }
+
+    /** Возврат: transfer_id у него пустой (он принадлежит исходному журналу), связь с переводом — через исходный журнал. */
+    static LedgerJournal reversal(UUID reversesJournalId, Instant createdAt) {
+        return new LedgerJournal(UUID.randomUUID(), JournalKind.REVERSAL, null, reversesJournalId, createdAt);
     }
 
     @PostLoad
@@ -81,6 +91,10 @@ public class LedgerJournal implements Persistable<UUID> {
 
     public UUID getTransferId() {
         return transferId;
+    }
+
+    public UUID getReversesJournalId() {
+        return reversesJournalId;
     }
 
     public Instant getCreatedAt() {

@@ -49,19 +49,66 @@ public class LedgerService {
         return journal.getId();
     }
 
-    /** Перевод: DEBIT счёта отправителя, CREDIT счёта получателя. */
+    /**
+     * Перевод: DEBIT счёта отправителя на {@code amount + fee}, CREDIT счёта получателя на {@code amount} и, если
+     * комиссия больше нуля, CREDIT системного {@code FEES} на {@code fee}. Нулевая комиссия записи {@code FEES}
+     * не создаёт (системных записей у такого перевода нет, как до V5).
+     *
+     * @param amount сумма, которую получает получатель
+     * @param fee    комиссия, не меньше 0; платит отправитель сверх суммы
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public UUID recordTransfer(UUID transferId, String currency, BigDecimal amount,
+    public UUID recordTransfer(UUID transferId, String currency, BigDecimal amount, BigDecimal fee,
                                UUID fromAccountId, UUID debitTransactionId,
                                UUID toAccountId, UUID creditTransactionId) {
+        if (fee == null || fee.signum() < 0) {
+            throw new IllegalArgumentException("Fee must not be negative");
+        }
         Instant now = now();
         em.flush();
         LedgerJournal journal = journals.save(LedgerJournal.transfer(transferId, now));
         em.flush();
         entries.save(LedgerEntry.client(journal.getId(), fromAccountId, debitTransactionId, currency,
-                EntryDirection.DEBIT, amount, now));
+                EntryDirection.DEBIT, amount.add(fee), now));
         entries.save(LedgerEntry.client(journal.getId(), toAccountId, creditTransactionId, currency,
                 EntryDirection.CREDIT, amount, now));
+        if (fee.signum() > 0) {
+            entries.save(LedgerEntry.system(journal.getId(), SystemAccount.FEES, currency,
+                    EntryDirection.CREDIT, fee, now));
+        }
+        return journal.getId();
+    }
+
+    /**
+     * Возврат перевода: отдельный журнал вида REVERSAL со ссылкой на журнал исходного перевода. Записи обратны исходным:
+     * CREDIT счёта отправителя на {@code amount + fee}, DEBIT счёта получателя на {@code amount} и, если комиссия
+     * больше нуля, DEBIT системного {@code FEES} на {@code fee}. Исходный журнал не меняется (ledger только добавляет).
+     * Что журнал возврата ровно обратен исходному, при commit проверяет триггер БД (V6).
+     *
+     * @param amount сумма исходного перевода (то, что получатель возвращает)
+     * @param fee    комиссия исходного перевода (её отправитель получает обратно)
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID recordReversal(UUID transferId, String currency, BigDecimal amount, BigDecimal fee,
+                               UUID fromAccountId, UUID creditTransactionId,
+                               UUID toAccountId, UUID debitTransactionId) {
+        if (fee == null || fee.signum() < 0) {
+            throw new IllegalArgumentException("Fee must not be negative");
+        }
+        LedgerJournal original = journals.findByTransferId(transferId)
+                .orElseThrow(() -> new IllegalStateException("Transfer " + transferId + " has no ledger journal"));
+        Instant now = now();
+        em.flush();
+        LedgerJournal journal = journals.save(LedgerJournal.reversal(original.getId(), now));
+        em.flush();
+        entries.save(LedgerEntry.client(journal.getId(), toAccountId, debitTransactionId, currency,
+                EntryDirection.DEBIT, amount, now));
+        entries.save(LedgerEntry.client(journal.getId(), fromAccountId, creditTransactionId, currency,
+                EntryDirection.CREDIT, amount.add(fee), now));
+        if (fee.signum() > 0) {
+            entries.save(LedgerEntry.system(journal.getId(), SystemAccount.FEES, currency,
+                    EntryDirection.DEBIT, fee, now));
+        }
         return journal.getId();
     }
 

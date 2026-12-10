@@ -17,6 +17,7 @@ public final class EventTypes {
 
     public static final String TRANSFER_COMPLETED = "TransferCompleted";
     public static final String TRANSFER_FAILED = "TransferFailed";
+    public static final String TRANSFER_REVERSED = "TransferReversed";
 
     private EventTypes() {
     }

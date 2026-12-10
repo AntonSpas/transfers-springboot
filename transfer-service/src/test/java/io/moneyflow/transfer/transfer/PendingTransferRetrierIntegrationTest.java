@@ -140,7 +140,12 @@ class PendingTransferRetrierIntegrationTest extends IntegrationTestBase {
     }
 
     private static AccountCallResult.Completed completedFor(InternalTransferRequest r) {
-        return new AccountCallResult.Completed(new InternalTransferResult(r.transferId(), r.initiatorId(), UUID.randomUUID()));
+        return new AccountCallResult.Completed(new InternalTransferResult(r.transferId(), r.initiatorId(), UUID.randomUUID(), null));
+    }
+
+    private static AccountCallResult.Completed completedWithFee(InternalTransferRequest r, String fee) {
+        return new AccountCallResult.Completed(
+                new InternalTransferResult(r.transferId(), r.initiatorId(), UUID.randomUUID(), new BigDecimal(fee)));
     }
 
     private void accountServiceCompletesEverything() {
@@ -159,6 +164,19 @@ class PendingTransferRetrierIntegrationTest extends IntegrationTestBase {
         ArgumentCaptor<InternalTransferRequest> sent = ArgumentCaptor.forClass(InternalTransferRequest.class);
         verify(client).transfer(sent.capture());
         assertThat(sent.getValue().transferId()).as("тот же transferId").isEqualTo(t.getId());
+    }
+
+    @Test
+    void staleTransferIsCompletedWithTheFeeOfAccountService() {
+        Transfer t = stale(Duration.ofHours(1));
+        when(client.transfer(any())).thenAnswer(inv -> completedWithFee(inv.getArgument(0), "0.1100"));
+
+        retrier.runOnce();
+
+        Transfer done = reload(t);
+        assertThat(done.getStatus()).isEqualTo(TransferStatus.COMPLETED);
+        assertThat(done.getFee()).as("комиссия сохранена при добивании").isEqualByComparingTo("0.11");
+        assertThat(done.getAmount()).isEqualByComparingTo("10.5");
     }
 
     @Test

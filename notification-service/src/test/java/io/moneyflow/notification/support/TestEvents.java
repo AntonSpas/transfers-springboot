@@ -4,6 +4,7 @@ import io.moneyflow.events.EventTypes;
 import io.moneyflow.events.Topics;
 import io.moneyflow.events.TransferCompletedEvent;
 import io.moneyflow.events.TransferFailedEvent;
+import io.moneyflow.events.TransferReversedEvent;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 
 import java.math.BigDecimal;
@@ -28,12 +29,22 @@ public final class TestEvents {
 
     public static TransferCompletedEvent completed(UUID eventId, UUID initiatorId, UUID toOwnerId) {
         return new TransferCompletedEvent(eventId, UUID.randomUUID(), initiatorId, UUID.randomUUID(), UUID.randomUUID(),
-                new BigDecimal("100.55"), "EUR", Instant.parse("2026-11-24T10:00:00.123456Z"), toOwnerId);
+                new BigDecimal("100.55"), "EUR", Instant.parse("2026-11-24T10:00:00.123456Z"), toOwnerId,
+                new BigDecimal("1.01"));
     }
 
     public static TransferFailedEvent failed(UUID eventId, UUID initiatorId, String reason) {
         return new TransferFailedEvent(eventId, UUID.randomUUID(), initiatorId, UUID.randomUUID(), UUID.randomUUID(),
                 new BigDecimal("25.75"), "EUR", reason, Instant.parse("2026-11-24T10:00:00.123456Z"));
+    }
+
+    public static final String REVERSED_MESSAGE =
+            "Перевод 100.55 EUR возвращён отправителю, сумма списана с вашего счёта";
+
+    public static TransferReversedEvent reversed(UUID eventId, UUID initiatorId, UUID toOwnerId) {
+        return new TransferReversedEvent(eventId, UUID.randomUUID(), initiatorId, UUID.randomUUID(), UUID.randomUUID(),
+                new BigDecimal("100.55"), new BigDecimal("1.01"), "EUR", Instant.parse("2026-11-24T10:00:00.123456Z"),
+                toOwnerId);
     }
 
     /**

@@ -5,6 +5,13 @@ import io.moneyflow.account.transaction.TransactionResponse;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+/**
+ * Ответ внутреннего API перевода.
+ * <p>
+ * {@code amount} — сумма перевода: сколько получил получатель. {@code fee} — комиссия, которую отправитель заплатил
+ * сверх суммы (0, если комиссии нет). Проводка {@code debit} ведёт списание целиком, то есть {@code amount + fee},
+ * проводка {@code credit} — {@code amount}.
+ */
 public record InternalTransferResponse(
         UUID transferId,
         UUID fromAccountId,
@@ -12,6 +19,7 @@ public record InternalTransferResponse(
         UUID fromOwnerId,
         UUID toOwnerId,
         BigDecimal amount,
+        BigDecimal fee,
         String currency,
         TransactionResponse debit,
         TransactionResponse credit
@@ -25,7 +33,8 @@ public record InternalTransferResponse(
                 result.credit().getAccountId(),
                 outcome.fromOwnerId(),
                 outcome.toOwnerId(),
-                result.debit().getAmount(),
+                result.amount(),
+                result.fee(),
                 currency,
                 TransactionResponse.from(result.debit()),
                 TransactionResponse.from(result.credit()));

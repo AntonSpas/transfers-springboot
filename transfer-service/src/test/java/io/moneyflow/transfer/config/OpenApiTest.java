@@ -35,11 +35,29 @@ class OpenApiTest extends IntegrationTestBase {
         JsonNode docs = apiDocs();
 
         assertThat(docs.path("info").path("title").asText()).isEqualTo("transfer-service API");
-        assertThat(names(docs.path("paths"))).containsExactlyInAnyOrder("/transfers", "/transfers/{id}");
+        assertThat(names(docs.path("paths"))).containsExactlyInAnyOrder(
+                "/transfers", "/transfers/{id}", "/transfers/{id}/reversal");
         assertThat(docs.path("components").path("securitySchemes").path("bearerAuth").path("scheme").asText())
                 .isEqualTo("bearer");
         assertThat(operation(docs, "/transfers", "post").path("security").path(0).has("bearerAuth")).isTrue();
         assertThat(operation(docs, "/transfers/{id}", "get").path("security").path(0).has("bearerAuth")).isTrue();
+        assertThat(operation(docs, "/transfers/{id}/reversal", "post").path("security").path(0).has("bearerAuth")).isTrue();
+    }
+
+    @Test
+    void reversalDocumentsOutcomes() throws Exception {
+        JsonNode reversal = operation(apiDocs(), "/transfers/{id}/reversal", "post");
+
+        // пользователь берётся из токена, ключа идемпотентности нет: единственный параметр это id в пути
+        assertThat(reversal.path("parameters").size()).isEqualTo(1);
+        assertThat(names(reversal.path("responses"))).containsExactlyInAnyOrder(
+                "200", "201", "401", "403", "404", "409", "502", "503");
+        for (String success : List.of("200", "201")) {
+            assertThat(schemaRef(reversal, success)).as(success).isEqualTo(TRANSFER);
+        }
+        for (String error : List.of("401", "403", "404", "409", "502", "503")) {
+            assertThat(schemaRef(reversal, error)).as(error).isEqualTo(API_ERROR);
+        }
     }
 
     /** В коде заголовок необязателен (ради своего кода ошибки), но клиенту он обязателен. */

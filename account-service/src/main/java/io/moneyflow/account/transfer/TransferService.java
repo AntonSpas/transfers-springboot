@@ -4,11 +4,13 @@ import io.moneyflow.account.account.Account;
 import io.moneyflow.account.account.AccountAccessDeniedException;
 import io.moneyflow.account.account.AccountNotFoundException;
 import io.moneyflow.account.account.AccountRepository;
+import io.moneyflow.account.account.Currency;
 import io.moneyflow.account.account.CurrencyRepository;
 import io.moneyflow.account.account.UnsupportedCurrencyException;
 import io.moneyflow.account.audit.AuditActions;
 import io.moneyflow.account.audit.AuditService;
 import io.moneyflow.account.cache.BalanceCache;
+import io.moneyflow.account.fee.TransferFeeCalculator;
 import io.moneyflow.account.ledger.LedgerService;
 import io.moneyflow.account.transaction.AccountTransaction;
 import io.moneyflow.account.transaction.AccountTransactionRepository;
@@ -33,21 +35,25 @@ public class TransferService {
     private final CurrencyRepository currencies;
     private final LedgerService ledger;
     private final BalanceCache balanceCache;
+    private final TransferFeeCalculator fees;
 
     public TransferService(AccountRepository accounts, AccountTransactionRepository transactions,
                            AuditService audit, CurrencyRepository currencies, LedgerService ledger,
-                           BalanceCache balanceCache) {
+                           BalanceCache balanceCache, TransferFeeCalculator fees) {
         this.accounts = accounts;
         this.transactions = transactions;
         this.audit = audit;
         this.currencies = currencies;
         this.ledger = ledger;
         this.balanceCache = balanceCache;
+        this.fees = fees;
     }
 
     /**
      * Атомарный перевод: списание, зачисление, две проводки и запись аудита выполняются
      * в одной локальной транзакции (решение №5), поэтому распределённые транзакции не нужны.
+     * Комиссию платит отправитель сверх суммы: списывается {@code amount + fee}, получатель получает {@code amount},
+     * комиссия уходит в ledger на системный счёт {@code FEES}.
      *
      * <p>Порядок действий важен:
      * <ol>
@@ -63,7 +69,9 @@ public class TransferService {
      *       Если параметры повтора отличаются, это 409.</li>
      *   <li>Точность суммы по валюте (422) проверяется после идемпотентности (повтор уже выполненного перевода
      *       получает сохранённый результат) и до баланса.</li>
-     *   <li>Баланс проверяется уже под блокировкой, поэтому результат проверки не устареет до списания.</li>
+     *   <li>Комиссия считается один раз, здесь; повтор берёт её из сохранённых проводок.</li>
+     *   <li>Баланс (с учётом комиссии) проверяется уже под блокировкой, поэтому результат проверки не устареет
+     *       до списания.</li>
      * </ol>
      * В аудит пишется {@code initiatorId}; владельцы обоих счетов возвращаются для notification-service.
      */
@@ -99,21 +107,23 @@ public class TransferService {
             return new TransferOutcome(replayed, from.getOwnerId(), to.getOwnerId());
         }
 
-        currencies.findById(from.getCurrency())
-                .orElseThrow(() -> new UnsupportedCurrencyException(from.getCurrency()))
-                .requirePrecision(normalized);
+        Currency accountCurrency = currencies.findById(from.getCurrency())
+                .orElseThrow(() -> new UnsupportedCurrencyException(from.getCurrency()));
+        accountCurrency.requirePrecision(normalized);
 
-        if (from.getBalance().compareTo(normalized) < 0) {
+        BigDecimal fee = fees.fee(normalized, accountCurrency.getCode(), accountCurrency.getMinorUnits());
+        BigDecimal total = normalized.add(fee);
+        if (from.getBalance().compareTo(total) < 0) {
             throw new InsufficientFundsException(fromAccountId);
         }
 
-        from.debit(normalized);
+        from.debit(total);
         to.credit(normalized);
         AccountTransaction debit = transactions.save(
-                AccountTransaction.transferDebit(from.getId(), normalized, from.getBalance(), transferId));
+                AccountTransaction.transferDebit(from.getId(), total, from.getBalance(), transferId));
         AccountTransaction credit = transactions.save(
                 AccountTransaction.transferCredit(to.getId(), normalized, to.getBalance(), transferId));
-        ledger.recordTransfer(transferId, currency, normalized,
+        ledger.recordTransfer(transferId, currency, normalized, fee,
                 from.getId(), debit.getId(), to.getId(), credit.getId());
         // новые значения обоих счетов для кэша баланса записываются после коммита (повтор и откат ничего не пишут)
         balanceCache.storeAfterCommit(from, to);
@@ -122,6 +132,7 @@ public class TransferService {
                 Map.of("fromAccountId", fromAccountId.toString(),
                         "toAccountId", toAccountId.toString(),
                         "amount", normalized.toPlainString(),
+                        "fee", fee.toPlainString(),
                         "currency", currency));
         return new TransferOutcome(new TransferResult(debit, credit, false), from.getOwnerId(), to.getOwnerId());
     }
@@ -142,9 +153,13 @@ public class TransferService {
             // Дебет и кредит пишутся в одной транзакции, половинчатого состояния быть не должно.
             throw new IllegalStateException("Transfer " + transferId + " has incomplete postings");
         }
+        // Сумма перевода — это зачисление; списание больше него на комиссию (её читает TransferResult.fee()).
+        if (debit.getAmount().compareTo(credit.getAmount()) < 0) {
+            throw new IllegalStateException("Transfer " + transferId + " debits less than it credits");
+        }
         if (!debit.getAccountId().equals(fromAccountId)
                 || !credit.getAccountId().equals(toAccountId)
-                || debit.getAmount().compareTo(amount) != 0) {
+                || credit.getAmount().compareTo(amount) != 0) {
             throw new TransferConflictException(transferId);
         }
         return new TransferResult(debit, credit, true);

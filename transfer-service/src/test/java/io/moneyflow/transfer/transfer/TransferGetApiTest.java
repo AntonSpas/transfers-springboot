@@ -61,6 +61,7 @@ class TransferGetApiTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.amount").value(10.5))
                 .andExpect(jsonPath("$.currency").value("USD"))
                 .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.fee").value(0.0))
                 .andExpect(jsonPath("$.failureReason").doesNotExist())
                 .andExpect(jsonPath("$.createdAt").isNotEmpty())
                 .andExpect(jsonPath("$.updatedAt").isNotEmpty());
@@ -82,6 +83,19 @@ class TransferGetApiTest extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FAILED"))
                 .andExpect(jsonPath("$.failureReason").value("INSUFFICIENT_FUNDS"));
+    }
+
+    @Test
+    void completedTransferShowsTheStoredFee() throws Exception {
+        Transfer done = newTransfer();
+        done.complete(Instant.now(), new BigDecimal("0.1100"));
+        repository.saveAndFlush(done);
+
+        getAs(bearer(owner), done.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.amount").value(10.5))
+                .andExpect(jsonPath("$.fee").value(0.11));
     }
 
     @Test
