@@ -187,6 +187,30 @@ class LedgerReconciliationDatabaseTest extends IntegrationTestBase {
     }
 
     @Test
+    void reversalJournalThatIsNotTheInverse_isFound() {
+        Fixture f = fixture("ledger_recon_reversal");
+        UUID original = f.db.queryForObject(
+                "select id from ledger_journals where kind = 'TRANSFER'", UUID.class);
+        // обычные ограничения БД такой журнал не пропустили бы: отключаем отложенные триггеры
+        f.db.execute("alter table ledger_entries disable trigger trg_ledger_entries_balanced");
+        f.db.execute("alter table ledger_journals disable trigger trg_ledger_journals_balanced");
+        UUID reversal = UUID.randomUUID();
+        f.db.update("insert into ledger_journals (id, kind, reverses_journal_id, created_at) "
+                + "values (?, 'REVERSAL', ?, now())", reversal, original);
+        // те же направления и суммы, что у исходного журнала: баланс сходится, но записи не обратны
+        f.db.update("insert into ledger_entries (id, journal_id, account_id, currency, direction, amount, created_at) "
+                + "select gen_random_uuid(), ?, account_id, currency, direction, amount, now() "
+                + "from ledger_entries where journal_id = ?", reversal, original);
+
+        Result result = f.reconciliation.runOnce();
+
+        assertThat(result.of(Check.REVERSAL).count()).isEqualTo(1);
+        assertThat(result.of(Check.REVERSAL).sample()).containsExactly(reversal);
+        assertThat(result.of(Check.UNBALANCED_JOURNAL).count()).isZero();
+        assertThat(mismatches(f, Check.REVERSAL)).isEqualTo(1);
+    }
+
+    @Test
     void mismatchesDisappearFromMetricsWhenDataIsFixed() {
         Fixture f = fixture("ledger_recon_recover");
         f.db.update("update accounts set balance = 5 where id = ?", f.a);

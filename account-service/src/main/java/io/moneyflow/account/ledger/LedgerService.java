@@ -1,9 +1,13 @@
 package io.moneyflow.account.ledger;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -21,17 +25,28 @@ import java.util.UUID;
 @Service
 public class LedgerService {
 
+    static final String FEES_METRIC = "ledger.fees";
+    static final String REVERSALS_METRIC = "ledger.reversals";
+
     private final LedgerJournalRepository journals;
     private final LedgerEntryRepository entries;
     private final EntityManager em;
     private final Clock clock;
+    private final Counter fees;
+    private final Counter reversals;
 
     public LedgerService(LedgerJournalRepository journals, LedgerEntryRepository entries,
-                         EntityManager em, Clock clock) {
+                         EntityManager em, Clock clock, MeterRegistry meters) {
         this.journals = journals;
         this.entries = entries;
         this.em = em;
         this.clock = clock;
+        this.fees = Counter.builder(FEES_METRIC)
+                .description("Комиссии, записанные в ledger (переводы с комиссией больше нуля)")
+                .register(meters);
+        this.reversals = Counter.builder(REVERSALS_METRIC)
+                .description("Возвраты переводов, записанные в ledger")
+                .register(meters);
     }
 
     /** Пополнение: DEBIT системного {@code EXTERNAL_FUNDING}, CREDIT счёта клиента. */
@@ -75,6 +90,7 @@ public class LedgerService {
         if (fee.signum() > 0) {
             entries.save(LedgerEntry.system(journal.getId(), SystemAccount.FEES, currency,
                     EntryDirection.CREDIT, fee, now));
+            incrementAfterCommit(fees);
         }
         return journal.getId();
     }
@@ -109,7 +125,25 @@ public class LedgerService {
             entries.save(LedgerEntry.system(journal.getId(), SystemAccount.FEES, currency,
                     EntryDirection.DEBIT, fee, now));
         }
+        incrementAfterCommit(reversals);
         return journal.getId();
+    }
+
+    /**
+     * Счётчик увеличивается только после коммита: отложенный триггер БД может отклонить журнал при commit,
+     * и тогда комиссии или возврата фактически не было. Без транзакции (в тестах) считаем сразу.
+     */
+    private static void incrementAfterCommit(Counter counter) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    counter.increment();
+                }
+            });
+        } else {
+            counter.increment();
+        }
     }
 
     /** PostgreSQL хранит микросекунды; усечение делает значение в памяти равным значению в БД. */
