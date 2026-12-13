@@ -1,0 +1,21 @@
+server:
+  port: ${SERVER_PORT:8084}
+  # Только локальные подключения: своей аутентификации у ассистента нет, а отдаёт он данные любых переводов.
+  address: 127.0.0.1
+
+spring:
+  application:
+    name: payment-assistant
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+  threads:
+    virtual:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
