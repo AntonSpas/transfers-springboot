@@ -66,7 +66,7 @@ class TransferProcessorTest {
 
     private AccountCallResult.Completed completed() {
         return new AccountCallResult.Completed(new InternalTransferResult(transfer.getId(),
-                transfer.getInitiatorId(), toOwner));
+                transfer.getInitiatorId(), toOwner, null));
     }
 
     // ---------- успешные и отказные исходы ----------

@@ -25,7 +25,8 @@ import java.util.UUID;
  * Поэтому сущность реализует {@link Persistable}: без этого {@code save} для сущности с готовым id
  * сначала делал бы лишний SELECT (merge).
  *
- * <p>Статус меняется только методами {@link #complete} и {@link #fail}, и только из {@code PENDING}.
+ * <p>Статус меняется только методами {@link #complete} и {@link #fail} (из {@code PENDING}) и {@link #reverse}
+ * (из {@code COMPLETED}).
  * Повторный вызов на финальном статусе ничего не меняет и возвращает {@code false}. То же правило у учёта фонового
  * добивания ({@link #recordRetryAttempt}, {@link #markRetryExhausted}); {@code updatedAt} они не трогают.
  */
@@ -55,6 +56,13 @@ public class Transfer implements Persistable<UUID> {
     @Column(name = "amount", nullable = false, updatable = false, precision = 19, scale = 4)
     private BigDecimal amount;
 
+    /**
+     * Комиссия, которую отправитель заплатил сверх {@code amount}. Известна только после ответа account-service,
+     * поэтому выставляется при {@link #complete(Instant, BigDecimal)}; у {@code PENDING} и {@code FAILED} равна 0.
+     */
+    @Column(name = "fee", nullable = false, precision = 19, scale = 4)
+    private BigDecimal fee = BigDecimal.ZERO;
+
     /** В схеме {@code CHAR(3)}: без явного типа проверка схемы (ddl-auto: validate) ожидала бы varchar. */
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "currency", nullable = false, updatable = false, length = 3)
@@ -72,6 +80,10 @@ public class Transfer implements Persistable<UUID> {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** Когда перевод возвращён; заполнено ровно у {@code REVERSED}. */
+    @Column(name = "reversed_at")
+    private Instant reversedAt;
 
     /** Неудачные фоновые попытки добивания; запросы клиента сюда не входят. */
     @Column(name = "retry_attempts", nullable = false)
@@ -126,13 +138,28 @@ public class Transfer implements Persistable<UUID> {
         return new Transfer(id, idempotencyKey, initiatorId, fromAccountId, toAccountId, amount, currency, now);
     }
 
-    /** {@code PENDING} → {@code COMPLETED}. Возвращает {@code false}, если статус уже финальный (ничего не меняется). */
+    /** {@code PENDING} → {@code COMPLETED} без комиссии: {@link #complete(Instant, BigDecimal)} с нулевой комиссией. */
     public boolean complete(Instant now) {
+        return complete(now, BigDecimal.ZERO);
+    }
+
+    /**
+     * {@code PENDING} → {@code COMPLETED} с комиссией из ответа account-service. Возвращает {@code false}, если статус
+     * уже финальный (статус и комиссия не меняются).
+     *
+     * @param fee комиссия, не меньше 0 (отрицательная или {@code null} это ошибка вызывающего кода)
+     */
+    public boolean complete(Instant now, BigDecimal fee) {
         require(now, "now");
+        require(fee, "fee");
+        if (fee.signum() < 0) {
+            throw new IllegalArgumentException("fee must not be negative");
+        }
         if (status != TransferStatus.PENDING) {
             return false;
         }
         status = TransferStatus.COMPLETED;
+        this.fee = fee;
         updatedAt = now;
         return true;
     }
@@ -151,6 +178,21 @@ public class Transfer implements Persistable<UUID> {
         }
         status = TransferStatus.FAILED;
         failureReason = reason;
+        updatedAt = now;
+        return true;
+    }
+
+    /**
+     * {@code COMPLETED} → {@code REVERSED}. Возвращает {@code false}, если перевод в другом статусе (в том числе уже
+     * возвращён): статус и время возврата не меняются.
+     */
+    public boolean reverse(Instant now) {
+        require(now, "now");
+        if (status != TransferStatus.COMPLETED) {
+            return false;
+        }
+        status = TransferStatus.REVERSED;
+        reversedAt = now;
         updatedAt = now;
         return true;
     }
@@ -235,6 +277,10 @@ public class Transfer implements Persistable<UUID> {
         return amount;
     }
 
+    public BigDecimal getFee() {
+        return fee;
+    }
+
     public String getCurrency() {
         return currency;
     }
@@ -253,6 +299,10 @@ public class Transfer implements Persistable<UUID> {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Instant getReversedAt() {
+        return reversedAt;
     }
 
     public int getRetryAttempts() {

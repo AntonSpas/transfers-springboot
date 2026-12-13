@@ -1697,7 +1697,7 @@
       "id": 25,
       "type": "timeseries",
       "title": "Расхождения по проверкам",
-      "description": "balance: баланс счёта не равен сумме проводок; missing_entry: у строки account_transactions нет записи ledger; unbalanced_journal: журнал пуст или не сбалансирован.",
+      "description": "balance: баланс счёта не равен сумме проводок; missing_entry: у строки account_transactions нет записи ledger; unbalanced_journal: журнал пуст или не сбалансирован; reversal: журнал REVERSAL не ссылается на журнал TRANSFER или не является его точной обратной копией.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2099,6 +2099,133 @@
             "showPoints": "auto",
             "spanNulls": false
           }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 33,
+      "type": "row",
+      "title": "Комиссии и возвраты (account-service)",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 95
+      }
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "Комиссии за 5 минут",
+      "description": "Переводы, у которых в ledger записана комиссия (больше нуля). Значение приблизительное из-за экстраполяции Prometheus.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 96
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum(increase(ledger_fees_total[5m]))",
+          "legendFormat": "комиссии",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 35,
+      "type": "timeseries",
+      "title": "Возвраты за 5 минут",
+      "description": "Журналы REVERSAL, записанные в ledger. Повтор запроса и откат транзакции сюда не входят. Значение приблизительное из-за экстраполяции Prometheus.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 96
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum(increase(ledger_reversals_total[5m]))",
+          "legendFormat": "возвраты",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "decimals": 0
         },
         "overrides": []
       },

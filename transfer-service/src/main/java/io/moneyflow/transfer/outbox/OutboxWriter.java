@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.moneyflow.events.EventTypes;
 import io.moneyflow.events.TransferCompletedEvent;
 import io.moneyflow.events.TransferFailedEvent;
+import io.moneyflow.events.TransferReversedEvent;
 import io.moneyflow.transfer.transfer.Transfer;
+import io.moneyflow.transfer.transfer.TransferStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +21,7 @@ import java.util.UUID;
  * транзакции ({@link Propagation#MANDATORY}): вне её метод падает, а не пишет «рядом» и не создаёт отдельную
  * транзакцию, из-за которой событие могло бы пережить откат смены статуса (или, наоборот, потеряться).
  *
- * <p>Вызывать только после того, как переход статуса реально произошёл ({@code Transfer.complete/fail} вернули
+ * <p>Вызывать только после того, как переход статуса реально произошёл ({@code Transfer.complete/fail/reverse} вернули
  * {@code true}): это даёт «одно событие на перевод» при гонке обработчиков. Содержимое берётся из перевода и
  * переданных данных; {@code occurredAt} события и {@code created_at} записи это один и тот же момент {@code now}
  * (обрезанный до микросекунд, как хранит PostgreSQL).
@@ -39,6 +41,7 @@ public class OutboxWriter {
      * Событие {@code TransferCompleted}.
      *
      * @param toOwnerId владелец счёта зачисления из ответа account-service (в базе переводов не хранится)
+     *                  (комиссия, наоборот, берётся из перевода: к этому моменту она уже сохранена)
      * @return {@code event_id}, он же id записи в outbox
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -47,7 +50,7 @@ public class OutboxWriter {
         UUID eventId = UUID.randomUUID();
         TransferCompletedEvent event = new TransferCompletedEvent(eventId, transfer.getId(),
                 transfer.getInitiatorId(), transfer.getFromAccountId(), transfer.getToAccountId(),
-                transfer.getAmount(), transfer.getCurrency(), occurredAt, toOwnerId);
+                transfer.getAmount(), transfer.getCurrency(), occurredAt, toOwnerId, transfer.getFee());
         return append(eventId, transfer.getId(), EventTypes.TRANSFER_COMPLETED, event, occurredAt);
     }
 
@@ -69,6 +72,28 @@ public class OutboxWriter {
                 transfer.getFromAccountId(), transfer.getToAccountId(), transfer.getAmount(), transfer.getCurrency(),
                 transfer.getFailureReason(), occurredAt);
         return append(eventId, transfer.getId(), EventTypes.TRANSFER_FAILED, event, occurredAt);
+    }
+
+    /**
+     * Событие {@code TransferReversed}. Вызывать только после того, как {@code Transfer.reverse} вернул {@code true}.
+     * Суммы берутся из перевода (сумма и комиссия исходного перевода, возврат целиком), момент — из {@code now}.
+     *
+     * @param toOwnerId владелец счёта зачисления исходного перевода из ответа account-service (может быть
+     *                  {@code null}, если account-service его не сообщил)
+     * @return {@code event_id}, он же id записи в outbox
+     * @throws IllegalArgumentException если перевод не в статусе REVERSED (вызвано до {@code Transfer.reverse})
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID writeTransferReversed(Transfer transfer, UUID toOwnerId, Instant now) {
+        if (transfer.getStatus() != TransferStatus.REVERSED) {
+            throw new IllegalArgumentException("transfer " + transfer.getId() + " is not reversed");
+        }
+        Instant occurredAt = now.truncatedTo(ChronoUnit.MICROS);
+        UUID eventId = UUID.randomUUID();
+        TransferReversedEvent event = new TransferReversedEvent(eventId, transfer.getId(), transfer.getInitiatorId(),
+                transfer.getFromAccountId(), transfer.getToAccountId(), transfer.getAmount(), transfer.getFee(),
+                transfer.getCurrency(), occurredAt, toOwnerId);
+        return append(eventId, transfer.getId(), EventTypes.TRANSFER_REVERSED, event, occurredAt);
     }
 
     private UUID append(UUID eventId, UUID aggregateId, String type, Object event, Instant createdAt) {

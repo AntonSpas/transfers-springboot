@@ -2,15 +2,20 @@
 target/
 # IDE
 .idea/
-.vscode/
+.vscode/*
+!.vscode/mcp.json
 *.iml
 # Секреты и локальные настройки
 .env
 keys/
-*.sh
+# Локальные скрипты в корне (scripts/ и docker/ отслеживаются)
+/*.sh
 # Выводы нагрузочных прогонов
 load-results*.txt
 old-files/
+# Логи и случайные выводы в корне репозитория
+*.log
+/*.txt
 # ОС
 .DS_Store
 Thumbs.db

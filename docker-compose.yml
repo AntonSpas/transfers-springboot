@@ -96,6 +96,10 @@ services:
       # lock_timeout должен оставаться заметно меньше read-timeout клиента в transfer-service (8 с)
       ACCOUNT_DB_POOL_SIZE: ${ACCOUNT_DB_POOL_SIZE:-10}
       ACCOUNT_DB_LOCK_TIMEOUT: ${ACCOUNT_DB_LOCK_TIMEOUT:-5s}
+      # Комиссия перевода в процентах от суммы (0 выключает) и окно возврата. Значения из .env попадают в контейнер
+      # только через эти строки; после изменения: up -d, пересборка не нужна
+      TRANSFER_FEE_PERCENT: ${TRANSFER_FEE_PERCENT:-0}
+      REVERSAL_WINDOW: ${REVERSAL_WINDOW:-24h}
       # Периодическая сверка ledger с балансами (раз в 5 минут, интервал — в application.yml); false отключает её
       LEDGER_RECONCILIATION_ENABLED: ${LEDGER_RECONCILIATION_ENABLED:-true}
       # Кэш баланса в Redis (GET /accounts/{id}/balance); false отключает его (ttl — в application.yml).

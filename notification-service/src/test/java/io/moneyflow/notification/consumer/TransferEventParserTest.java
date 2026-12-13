@@ -83,6 +83,52 @@ class TransferEventParserTest {
     }
 
     @Test
+    void completedWithFeeIsReadWithIt() {
+        ParsedEvent parsed = parser.parse(completedRecord(json(completed)));
+
+        assertThat(parsed).isInstanceOfSatisfying(ParsedEvent.Completed.class, c -> {
+            assertThat(c.event().fee()).isEqualByComparingTo("1.01");
+            assertThat(c.event().amount()).isEqualByComparingTo(completed.amount());
+        });
+    }
+
+    @Test
+    void completedOfOldFormatWithoutFeeIsReadWithZeroFee() {
+        ObjectNode node = tree(completed);
+        node.remove("fee");
+
+        ParsedEvent parsed = parser.parse(completedRecord(node.toString()));
+
+        assertThat(parsed).isInstanceOfSatisfying(ParsedEvent.Completed.class, c -> {
+            assertThat(c.event().fee()).isEqualByComparingTo("0");
+            assertThat(c.event().amount()).isEqualByComparingTo(completed.amount());
+            assertThat(c.event().eventId()).isEqualTo(completed.eventId());
+        });
+    }
+
+    @Test
+    void completedWithNullFeeIsReadWithZeroFee() {
+        ObjectNode node = tree(completed);
+        node.putNull("fee");
+
+        ParsedEvent parsed = parser.parse(completedRecord(node.toString()));
+
+        assertThat(parsed).isInstanceOfSatisfying(ParsedEvent.Completed.class,
+                c -> assertThat(c.event().fee()).isEqualByComparingTo("0"));
+    }
+
+    @Test
+    void failedEventIsNotAffectedByTheFeeField() {
+        ObjectNode node = tree(failed);
+        node.put("fee", 1);
+
+        ParsedEvent parsed = parser.parse(failedRecord(node.toString()));
+
+        assertThat(parsed).isInstanceOfSatisfying(ParsedEvent.Failed.class,
+                f -> assertThat(f.event().reason()).isEqualTo("INSUFFICIENT_FUNDS"));
+    }
+
+    @Test
     void unknownFieldsAreIgnored() {
         ObjectNode completedNode = tree(completed);
         completedNode.put("newOptionalField", "x");

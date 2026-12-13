@@ -29,7 +29,7 @@ class NotificationServiceValidationTest {
     private final NotificationService service = new NotificationService(repository, Clock.systemUTC());
 
     private static TransferCompletedEvent completed(UUID eventId, BigDecimal amount, String currency) {
-        return new TransferCompletedEvent(eventId, ID, ID, ID, ID, amount, currency, AT, ID);
+        return new TransferCompletedEvent(eventId, ID, ID, ID, ID, amount, currency, AT, ID, null);
     }
 
     private static TransferFailedEvent failed(UUID eventId, UUID initiatorId, BigDecimal amount, String currency,

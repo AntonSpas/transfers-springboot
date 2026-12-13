@@ -174,4 +174,62 @@ class TransferTest {
         assertThat(t.hasSameParameters(from, to, new BigDecimal("10"), "EUR")).isFalse();
         assertThat(t.hasSameParameters(from, to, null, "USD")).isFalse();
     }
+
+    // ---------- комиссия ----------
+
+    @Test
+    void newTransferHasZeroFee() {
+        assertThat(pending().getFee()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void completeWithFeeStoresIt() {
+        Transfer t = pending();
+
+        assertThat(t.complete(T1, new BigDecimal("1.2300"))).isTrue();
+
+        assertThat(t.getStatus()).isEqualTo(TransferStatus.COMPLETED);
+        assertThat(t.getFee()).isEqualByComparingTo("1.23");
+        assertThat(t.getAmount()).as("сумма перевода комиссией не меняется").isEqualByComparingTo("10.5");
+    }
+
+    @Test
+    void completeWithoutFeeMeansZeroFee() {
+        Transfer t = pending();
+
+        assertThat(t.complete(T1)).isTrue();
+
+        assertThat(t.getFee()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void secondCompleteKeepsTheFirstFee() {
+        Transfer t = pending();
+        t.complete(T1, new BigDecimal("1.23"));
+
+        assertThat(t.complete(T2, new BigDecimal("9.99"))).isFalse();
+
+        assertThat(t.getFee()).isEqualByComparingTo("1.23");
+        assertThat(t.getUpdatedAt()).isEqualTo(T1);
+    }
+
+    @Test
+    void failedTransferKeepsZeroFee() {
+        Transfer t = pending();
+
+        t.fail("INSUFFICIENT_FUNDS", T1);
+
+        assertThat(t.getFee()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void negativeOrMissingFeeIsRejected_andNothingChanges() {
+        Transfer t = pending();
+
+        assertThatThrownBy(() -> t.complete(T1, new BigDecimal("-0.01"))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> t.complete(T1, null)).isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(t.getStatus()).isEqualTo(TransferStatus.PENDING);
+        assertThat(t.getFee()).isEqualByComparingTo("0");
+    }
 }

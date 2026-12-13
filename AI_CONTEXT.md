@@ -1,20 +1,12 @@
 # AI_CONTEXT — контекст проекта transfers-springboot
 
-Актуальность: на 2026-12-06, «все три сервиса реализованы, выполнены доработки надёжности (решения 57–68) и отмечена пройденной их ручная проверка; добавлены OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), для них `mvn verify` и ручная проверка ещё не выполнялись; добавлены Prometheus, алерты и метрика `outbox.pending` (решения 71–74), проверку подтвердил автор; добавлены Grafana и дашборд (решения 75–77), работу дашборда подтвердил автор; добавлены сценарии k6 (решения 78–79), автор провёл базовый замер (решение 80), `mvn verify` по этапам 1–4 завершился успешно; двойная запись ledger (миграция V4, решения 81–84) проверена `mvn verify`; добавлена сверка ledger с метриками, алертами и панелями (решения 85–88), `mvn verify` с ней завершился успешно, имена метрик сверены автором по `/actuator/prometheus`, замер после ledger проведён автором, результаты и подбор пула в `docs/load-testing.md`, контрольная серия пула снята 2026-12-06 (решения 89–91), найден сбой отправки уведомлений (причина — решение 98); добавлен кэш баланса в Redis (решения 92–96), `mvn verify` завершился успешно, замер провёл автор: ≈ +53% запросов/с на `balance`, на записи (`transfers`) разницы за пределами шума нет (решение 97); сбой потребителя notification-service объяснён ошибкой Kafka 4.1.1 (KAFKA-19888), образ заменён на 4.1.2, исправление под нагрузкой не проверялось, добавлен алерт на неубывающее отставание (решения 98–99)».
+Актуальность: на 2026-12-06. Реализованы три сервиса, доработки надёжности (решения 57–68), OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), Prometheus, алерты и Grafana (решения 71–77), сценарии k6 (решения 78–80), двойная запись ledger (решения 81–84) и её сверка с метриками, алертами и панелями (решения 85–88), замеры и подбор пула (решения 89–91), кэш баланса в Redis (решения 92–97), образ Kafka 4.1.2 и алерт на неубывающее отставание потребителя (решения 98–99). `mvn verify` и ручные проверки автор подтверждал по этапам (раздел 8). Не проверено: что на Kafka 4.1.2 под нагрузкой не повторяется сбой потребителя notification-service (решения 98–99).
 
 ---
 
 ## 1. Правила работы для ИИ
 
-- Отвечать **по-русски**, по делу; объяснять «зачем», а не только «что». Не раздувать ответ.
-- Не добавлять инструменты и зависимости, которые не обсуждались; не расширять скоуп без запроса. Минимальный вариант сначала, расширения отдельно.
-- Версии библиотек и теги образов **проверять**, а не брать по памяти.
-- Честно говорить, что не проверено (сборка, запуск, тесты). Не утверждать «работает», если не запускалось.
-- Файлы отдавать целиком, с указанием, в какую папку класть. Для нескольких файлов — архив только с новыми и изменёнными файлами; в ответе перечислять, какие файлы заменяют прежние. Архивы применяются по порядку.
-- Файлы, которых ИИ не видел (`docker-compose.yml`, `.env.example`, `Dockerfile`, `ci.yml`, init-скрипт), не переписывать с нуля: просить прислать или давать точечные правки.
-- Код: Java 21, DTO как `record`, пакеты по фичам, деньги только `BigDecimal`/`NUMERIC`, идентификаторы `UUID`, время `TIMESTAMPTZ`/`Instant`. Lombok не используется. Сущности наружу через API не отдавать.
-- Тесты писать вместе с каждым этапом, чтобы `mvn verify` оставался зелёным: интеграционные — на Testcontainers с реальными зависимостями (Postgres и Kafka; наследуют `IntegrationTestBase`, тесты с брокером наследуют `KafkaIntegrationTestBase`), быстрые unit-тесты — где контекст не нужен.
-- Решения, которые меняют уже принятые, предлагать отдельно, а не вносить молча.
+Правила вынесены в [`AGENTS.md`](AGENTS.md) (читают и ИИ-агенты в IDE).
 
 ## 2. Технологии и версии
 
@@ -26,7 +18,7 @@
 | Пул соединений | HikariCP (автоконфигурация Boot), `maximum-pool-size: 10` задан явно, `lock_timeout = 5s` через `connection-init-sql` |
 | Брокер | Apache Kafka 4.1.2 (`apache/kafka:4.1.2`, KRaft, один узел) |
 | Kafka-клиент / тесты | `spring-kafka` (версия Boot 3.5.16), продюсер `acks=all`, идемпотентный; тесты: `org.testcontainers:kafka`, `org.testcontainers.kafka.KafkaContainer`, образ `apache/kafka:4.1.2` |
-| Кэш | Redis 8 (`redis:8.10-alpine`): контейнер в Compose есть; используется кэшем баланса в account-service (решения 92–97), **transfer-service его не использует** (убран из `pom.xml` и `application.yml`); вернётся для лимитов переводов на пользователя после outbox и Kafka |
+| Кэш | Redis 8 (`redis:8.10-alpine`): контейнер в Compose есть; используется кэшем баланса в account-service (решения 92–97), **transfer-service его не использует** (убран из `pom.xml` и `application.yml`); вернётся для лимитов переводов на пользователя |
 | Образы приложений | сборка `maven:3.9-eclipse-temurin-21`, запуск `eclipse-temurin:21-jre` |
 | Тесты | JUnit 5, Testcontainers (через `spring-boot-testcontainers`, `@ServiceConnection`) |
 | Описание API | springdoc `springdoc-openapi-starter-webmvc-ui` 2.10.0 (версия в корневом `pom.xml`, свойство `springdoc.version`; для Boot 4 нужна ветка 3.x) |
@@ -75,7 +67,7 @@
 6. **Transactional outbox:** событие пишется в `outbox_events` в той же транзакции, что и перевод; отдельный publisher (`@Scheduled`, `FOR UPDATE SKIP LOCKED`) отправляет в Kafka и ставит `published_at`. Доставка at-least-once, консьюмер идемпотентен. Реализовано в transfer-service (решения 38–45 в `docs/decisions.md`).
 7. **Защита от гонок:** основная — пессимистичная блокировка `SELECT ... FOR UPDATE`; `@Version` — страховка от забытой блокировки; перевод блокирует оба счёта одним запросом в порядке `id` (нет deadlock встречных переводов); `CHECK (balance >= 0)` — последний рубеж. Проверка повтора идемпотентной операции делается **после** блокировки счёта.
 8. `account_transactions` и `audit_log` неизменяемы (триггеры запрещают UPDATE/DELETE); исправления — новыми записями.
-9. **События:** один топик `transfers.events.v1`, тип события в заголовке Kafka `event-type` (`TransferCompleted`, `TransferFailed`). Правила контракта: только добавлять необязательные поля; несовместимое изменение — новый топик `v2`. `TransferCompleted` содержит необязательное `toOwnerId` (получатель), `TransferFailed` владельцев не содержит. Заголовки: `event-type` и `event-id` (= `event_id`), имена обоих заданы в `EventTypes` (решение 63). Ключ сообщения — id перевода.
+9. **События:** один топик `transfers.events.v1`, тип события в заголовке Kafka `event-type` (`TransferCompleted`, `TransferFailed`, `TransferReversed`). Правила контракта: только добавлять необязательные поля; несовместимое изменение — новый топик `v2`. `TransferCompleted` содержит необязательное `toOwnerId` (получатель), `TransferFailed` владельцев не содержит. Заголовки: `event-type` и `event-id` (= `event_id`), имена обоих заданы в `EventTypes` (решение 63). Ключ сообщения — id перевода.
 10. Холды, лимиты, конвертация валют — **опциональные расширения**, в базовую версию не входят. Двойная запись (ledger) реализована (решения 81–88), кэш баланса в Redis тоже (решения 92–97).
 11. **Временные сбои конкуренции** (таймаут блокировки, deadlock, конфликт версий) отдаются как **503 + `Retry-After: 1`**, коды `RESOURCE_BUSY` / `CONCURRENT_MODIFICATION`. Клиентское правило: 503 = повтори с тем же ключом. 409 остаётся только за конфликтом параметров (`TRANSFER_CONFLICT`, `IDEMPOTENCY_KEY_REUSED`), он повтором не лечится.
 12. **Защита `/internal/**` — общий секрет** в заголовке `X-Internal-Token` (переменная `INTERNAL_API_TOKEN`), отдельная цепочка безопасности; пользовательский JWT доступа к `/internal` не даёт. Путь развития — сервисный JWT.
@@ -84,6 +76,7 @@
 15. **notification-service** (решения 46–60): получатель успеха — только `toOwnerId` (при `null` уведомления нет), неуспеха — `initiatorId`; дедупликация нативным `INSERT ... ON CONFLICT (source_event_id) DO NOTHING` (`processed_events` не используется); одно сообщение — одна транзакция, `ack-mode=RECORD`; тип события по заголовку `event-type`, String-десериализаторы; `EventParseException` сразу в DLT, остальное — 10 повторов (1 с × 2, максимум 30 с, всего 181 с) и DLT; блокирующие повторы (партиция стоит ради порядка); dispatcher захватывает партию с арендой и отправляет вне транзакции; 5 попыток отправки, затем `FAILED` и ручной возврат через `/internal` с `X-Internal-Token`; счётчики и ERROR при отправке в DLT; выключатели `CONSUMER_ENABLED` и `DISPATCH_ENABLED`.
 16. **Доработки надёжности** (решения 61–68): «парковка» и очистка outbox; `event-id` в контракте; добивание `PENDING` по давности попытки с пределом и без автоматического `FAILED`; таймаут чтения клиента account-service 8 с; точность суммы по `minor_units` (422 `INVALID_AMOUNT_PRECISION`); `GET /accounts`; у transfer-service и notification-service в Compose нет зависимости от Redis.
 17. **Наблюдаемость, ledger и кэш баланса** (решения 71–99): Prometheus, Grafana, алерты и k6 (71–80); двойная запись и сверка (81–88); замеры (89–91, 97); кэш баланса в Redis: только `GET` баланса, запись после коммита с проверкой `version` (Lua), сбой Redis не ломает сервис и не влияет на health, `BALANCE_CACHE_ENABLED=false` отключает (92–96); сбой потребителя notification-service объяснён ошибкой Kafka 4.1.1, образ 4.1.2 (98–99).
+18. **Комиссии и возврат** (решения 100–107): комиссию платит отправитель сверху (`amount + fee`), в ledger это третья запись журнала для системного `FEES`; возврат полный и один раз, журнал `REVERSAL` с точно обратными записями (триггер БД), статус `REVERSED` только из `COMPLETED`, событие `TransferReversed`, уведомление получателю; сверка получила проверку `reversal`.
 
 ### Формат ошибок account-service
 
@@ -99,12 +92,7 @@
 - Владение: владелец = `sub` (`CurrentUser`); чужой счёт — 403, несуществующий — 404 (существование проверяется первым); роль ADMIN обхода не даёт. Пополнение — только владелец, проверка под `FOR UPDATE` до идемпотентного повтора. Внутренний перевод: `initiatorId` проверяется сразу после блокировки счетов (до поиска получателя, валюты и повтора). Ответ перевода содержит `fromOwnerId`, `toOwnerId`.
 - Аудит: `actor_id` = пользователь/инициатор, NULL только у системных действий.
 
-## 4. Минимальный набор операций (план)
-
-account-service: создать счёт; пополнить; получить баланс; история операций (пагинация); внутренний атомарный перевод. **Реализовано.**
-transfer-service: `POST /transfers` (заголовок `Idempotency-Key`); `GET /transfers/{id}`.
-notification-service: потребление `TransferCompleted/Failed`, запись уведомления (реализовано), отправка через канал (реализовано).
-Валидации и ошибки: недостаточно средств, счёт не найден, разные валюты, сумма ≤ 0; единый формат ошибок (`@RestControllerAdvice`).
+## 4. API и поведение сервисов
 
 ### API account-service (реализовано)
 
@@ -121,8 +109,9 @@ notification-service: потребление `TransferCompleted/Failed`, зап�
 | `POST /accounts/{id}/deposits` `{amount}` + заголовок `Idempotency-Key` (обязателен, ≤100 символов) | пополнить (только владелец) | 201 (выполнено), 200 (повтор того же ключа и суммы); 409 `IDEMPOTENCY_KEY_REUSED`; 422 `INVALID_AMOUNT_PRECISION`; 400 `INVALID_IDEMPOTENCY_KEY`, `VALIDATION_FAILED`; 403; 404 |
 | `GET /accounts/{id}/transactions?page&size` | история (только владелец), новые сверху | 200 `PageResponse` (`size` 1..100, по умолчанию 20; `sort` клиента игнорируется); 403; 404 |
 | `POST /internal/transfers` `{transferId, initiatorId, fromAccountId, toAccountId, amount, currency}` + `X-Internal-Token` | атомарный перевод | 201 (выполнено), 200 (повтор того же `transferId`), тело с `fromOwnerId`/`toOwnerId`; 409 `TRANSFER_CONFLICT`; 403 `FORBIDDEN` (счёт списания не принадлежит `initiatorId`); 422 `INSUFFICIENT_FUNDS`, `CURRENCY_MISMATCH`, `SAME_ACCOUNT`, `INVALID_AMOUNT_PRECISION`; 404; 401 `UNAUTHORIZED` |
+| `POST /internal/transfers/{transferId}/reversal` `{initiatorId}` + `X-Internal-Token` | атомарный возврат перевода (журнал `REVERSAL`) | 201 (выполнен), 200 (повтор); 403; 404 `TRANSFER_NOT_FOUND`; 409 `REVERSAL_INSUFFICIENT_FUNDS`, `REVERSAL_WINDOW_EXPIRED` |
 
-Сумма: больше 0, до 15 цифр в целой части и до 4 в дробной (лишние знаки отклоняются, не округляются). Кроме того, при пополнении и переводе значащих знаков после запятой не больше `minor_units` валюты (у RUB, USD, EUR два), иначе 422; повтор уже выполненной операции возвращает сохранённый результат (решение 66). Любая операция может вернуть 503 (см. решение 11).
+Сумма: больше 0, до 15 цифр в целой части и до 4 в дробной (лишние знаки отклоняются, не округляются). Кроме того, при пополнении и переводе значащих знаков после запятой не больше `minor_units` валюты (у RUB, USD, EUR два), иначе 422; повтор уже выполненной операции возвращает сохранённый результат (решение 66). Любая операция может вернуть 503 (см. ключевое решение 11 выше).
 
 ### transfer-service: API и поведение (реализовано)
 
@@ -130,8 +119,9 @@ notification-service: потребление `TransferCompleted/Failed`, зап�
 |---|---|---|
 | `POST /transfers` `{fromAccountId, toAccountId, amount, currency}` + `Idempotency-Key` (обязателен, ≤100 символов) | создать перевод; инициатор = `sub` | 201 (создан и обработан: `COMPLETED` или `FAILED` с `failureReason`), 200 (повтор того же ключа и параметров), 202 (`PENDING`, account-service недоступен), 409 `IDEMPOTENCY_KEY_REUSED`, 422 `SAME_ACCOUNT`, 400 `INVALID_IDEMPOTENCY_KEY` / `VALIDATION_FAILED`, 502 `UPSTREAM_ERROR`, 401 |
 | `GET /transfers/{id}` | перевод (только инициатору) | 200; 404 `TRANSFER_NOT_FOUND` (проверяется первым); 403 `FORBIDDEN` (чужой, ADMIN обхода не даёт); 401 |
+| `POST /transfers/{id}/reversal` | вернуть свой перевод целиком, один раз (инициатор = `sub`, окно `app.reversal.window`) | 201 (возвращён, `REVERSED`), 200 (повтор); 403 `FORBIDDEN`; 404 `TRANSFER_NOT_FOUND`; 409 `TRANSFER_NOT_REVERSIBLE`, `REVERSAL_INSUFFICIENT_FUNDS`, `REVERSAL_WINDOW_EXPIRED`; 502; 503 |
 
-Тело ответа: `{id, fromAccountId, toAccountId, amount, currency, status, failureReason, createdAt, updatedAt}`; `id` = `transferId` для account-service. Сумма как в account-service (>0, до 15+4 знаков), валюта `^[A-Z]{3}$`.
+Тело ответа: `{id, fromAccountId, toAccountId, amount, fee, currency, status, failureReason, createdAt, updatedAt, reversedAt}`; `id` = `transferId` для account-service. Сумма как в account-service (>0, до 15+4 знаков), валюта `^[A-Z]{3}$`.
 
 Исходы вызова account-service (решения 32–33 в `docs/decisions.md`): 201/200 → `COMPLETED`; 404/403/422 → `FAILED` с кодом в `failure_reason`; 503/5xx/сеть/таймаут (после 3 попыток с тем же `transferId`, таймауты 2 с / 8 с) → остаётся `PENDING`, клиенту 202; 401/400/409/неизвестный 4xx → остаётся `PENDING`, клиенту 502, статус `FAILED` не ставится. Повтор запроса для `PENDING` заново вызывает account-service с тем же `transferId`. Параллельные запросы одного ключа внутри экземпляра дают один вызов (`KeyedLock`); между экземплярами дубль безвреден.
 
@@ -168,7 +158,7 @@ notification-service: потребление `TransferCompleted/Failed`, зап�
 
 Миграции account-service V1–V4 применялись на PostgreSQL 16 с проверкой ограничений; все миграции проверяются интеграционными тестами на `postgres:17`.
 
-**account_db** (V1, V2, V3, V4):
+**account_db** (V1–V6):
 - `currencies(code PK, name, minor_units)` — сидированы RUB, USD, EUR.
 - `users(id UUID PK, email, password_hash, roles TEXT[], created_at, updated_at)`; уникальный индекс по `lower(email)`.
 - `accounts(id, owner_id → users, currency → currencies, balance NUMERIC(19,4) CHECK >= 0, version, created_at, updated_at)`; индекс по `owner_id`. Статусов у счёта нет. Ограничения «один счёт на валюту» нет.
@@ -176,12 +166,14 @@ notification-service: потребление `TransferCompleted/Failed`, зап�
 - `audit_log(id identity, actor_id NULL, action, entity_type, entity_id, details JSONB, created_at)`; индексы по сущности и актору. Действия: `CREATE_ACCOUNT`, `DEPOSIT`, `TRANSFER`, а также регистрация и вход; `actor_id` — пользователь (для перевода `initiatorId`), NULL только у системных действий.
 - **V4 (ledger):** `accounts` получил `UNIQUE (id, currency)`. `ledger_journals(id, kind IN (DEPOSIT, TRANSFER), transfer_id NULL UNIQUE, created_at)`; `ledger_entries(id, journal_id, account_id NULL, system_account NULL, account_transaction_id NULL UNIQUE, currency, direction IN (DEBIT, CREDIT), amount CHECK > 0, created_at)`: ровно одно из `account_id`/`system_account` (сейчас только `EXTERNAL_FUNDING`, строки в `accounts` у него нет), составной внешний ключ `(account_id, currency)`. Баланс клиента = Σ CREDIT − Σ DEBIT. Отложенные `CONSTRAINT TRIGGER` проверяют при commit баланс журнала по валютам. Существующие проводки перенесены в журналы той же миграцией; неполный перевод останавливает миграцию.
 - Триггеры `forbid_modification` на `account_transactions`, `audit_log`, `ledger_journals` и `ledger_entries`.
+- **V5 (комиссия):** системный счёт `FEES` и запись комиссии в журнале перевода; проверка баланса журнала учитывает её.
+- **V6 (возврат):** `ledger_journals.kind` включает `REVERSAL`, колонка `reverses_journal_id` (уникальна, обязательна только у `REVERSAL`); `account_transactions.type` включает `REVERSAL_DEBIT` (получатель, `amount`) и `REVERSAL_CREDIT` (отправитель, `amount + fee`); триггерная функция проверяет, что записи `REVERSAL` точно обратны записям исходного журнала.
 
-**transfer_db** (V1, V2, V3):
+**transfer_db** (V1–V5; V4: колонка `fee`; V5: статус `REVERSED`, `reversed_at`, `chk_transfers_reversed`):
 - `transfers(id UUID PK = transfer_id, idempotency_key, initiator_id, from_account_id, to_account_id, amount CHECK > 0, currency, status IN (PENDING, COMPLETED, FAILED), failure_reason, created_at, updated_at)`; `UNIQUE (initiator_id, idempotency_key)`; CHECK `from <> to`; индексы по счетам/инициатору и частичный по `status = 'PENDING'`. **V3:** `retry_attempts` (по умолчанию 0, CHECK >= 0), `last_attempt_at`, `retry_exhausted_at`; частичный индекс по `PENDING` теперь `(COALESCE(last_attempt_at, created_at), id)`.
 - `outbox_events(id UUID PK = event_id, aggregate_id, type, payload JSONB, created_at, published_at)`; частичный индекс по неотправленным. **V2:** `attempts` (по умолчанию 0, CHECK >= 0), `last_error`, `parked_at`; индекс по неотправленным и незапаркованным `(created_at, id)`.
 
-**notification_db** (V1, V2):
+**notification_db** (V1–V3; V3: тип `TRANSFER_REVERSED`):
 - `notifications(id, user_id, type IN (TRANSFER_COMPLETED, TRANSFER_FAILED), message, source_event_id UNIQUE, status IN (NEW, SENT, FAILED), created_at, sent_at)`; индекс `(user_id, created_at DESC)`. **V2:** статус `SENDING`, `attempts` (CHECK >= 0), `next_attempt_at`, `last_error VARCHAR(500)`, `sending_until` (заполнен ровно у `SENDING`); вместо индекса по `NEW` частичный `(created_at, id)` по `NEW` и `SENDING`.
 - `processed_events(event_id PK, processed_at)` — опциональный inbox (уникальность по `source_event_id` уже защищает от дублей).
 
@@ -195,7 +187,7 @@ transfers-springboot/
 ├── Dockerfile                      # один на все сервисы, ARG MODULE
 ├── docker-compose.yml              # инфраструктура + сервисы (профиль apps) + Prometheus и Grafana (профиль monitoring), k6 (профиль load)
 ├── .env.example  .gitignore  .dockerignore  .gitattributes
-├── AI_CONTEXT.md  README.md  docs/decisions.md
+├── AGENTS.md  AI_CONTEXT.md  README.md  docs/decisions.md
 ├── .github/workflows/ci.yml        # mvn -B verify; проверка Compose, promtool check config и test rules, k6 inspect
 ├── docker/postgres-init/00_init_databases.sh
 ├── docker/monitoring/prometheus/   # prometheus.yml, alerts.yml, alerts.test.yml
@@ -203,7 +195,7 @@ transfers-springboot/
 ├── load/                           # k6: пять сценариев и lib/ (параметры, подготовка, операции, итог)
 ├── docs/load-testing.md            # порядок замеров и результаты
 ├── scripts/gen-keys.sh
-├── events-contract/                # Topics, EventTypes, TransferCompletedEvent, TransferFailedEvent
+├── events-contract/                # Topics, EventTypes, TransferCompletedEvent, TransferFailedEvent, TransferReversedEvent
 ├── account-service/                # см. ниже
 ├── transfer-service/               # io.moneyflow.transfer: common, config, client, transfer, outbox; db/migration V1–V3
 └── notification-service/           # io.moneyflow.notification: common, config, notification, consumer, dispatch; db/migration V1–V2
@@ -213,7 +205,9 @@ transfers-springboot/
 - `auth` — `User`, `UserRepository`, `AuthController`, `AuthService`, `JwtTokenService`, `CurrentUser`, DTO (`RegisterRequest`, `LoginRequest`, `AuthResponse`, `IssuedToken`), исключения;
 - `account` — `Account`, `AccountService`, `AccountController`, `Currency`, DTO (`CreateAccountRequest{currency}`, `DepositRequest`, `AccountResponse`, `BalanceResponse`, `DepositResult`), исключения;
 - `transaction` — `AccountTransaction` (`@Immutable`, создаётся фабриками), `TransactionType`, репозиторий, `TransactionService`, `TransactionController`, `TransactionResponse`;
-- `transfer` — `TransferService`, `InternalTransferController`, DTO и исключения внутреннего перевода;
+- `transfer` — `TransferService`, `InternalTransferController`, DTO и исключения внутреннего перевода; возврат: `TransferReversalService`, `InternalReversalController`, `ReversalOutcome`, `ReversalProperties`, `ReversalConfig`; комиссия: `fee` (`FeeProperties`, `FeeConfig`, `TransferFeeCalculator`);
+- `ledger` — `LedgerJournal`, `LedgerEntry` и их репозитории, `LedgerService` (`Propagation.MANDATORY`), `LedgerReconciliation`, `LedgerReconciliationScheduling` (`app.ledger.reconciliation.*`);
+- `cache` — `BalanceCache`, `BalanceCacheConfig`, `BalanceCacheProperties` (`app.balance-cache.*`), `BalanceQueryService`;
 - `audit` — `AuditLog`, `AuditService` (`Propagation.MANDATORY`), `AuditActions`;
 - `common` — `ApiError`, `ApiException`, `GlobalExceptionHandler`, `PageResponse`;
 - `config` — `SecurityConfig` (публичное API, `@Order(2)`), `InternalSecurityConfig` (`/internal/**`, `@Order(1)`), `InternalApiTokenFilter`, `InternalApiProperties`, `ApiErrorSecurityHandler`, `JwtProperties`, `JwtKeyPair`, `JwtKeyLoader`, `JwtConfig`, `PasswordEncoderConfig`.
@@ -222,14 +216,8 @@ transfers-springboot/
 - `common` — `ApiError`, `ApiException`, `GlobalExceptionHandler`, `CurrentUser` (UUID из `sub`), `UnauthorizedException`;
 - `config` — `SecurityConfig`, `ApiErrorSecurityHandler`, `JwtProperties`, `JwtPublicKeyLoader`, `JwtKeyException`, `JwtConfig` (файловые бины `@Lazy`), `ClockConfig`;
 - `client` — `AccountClientProperties`, `AccountClientConfig` (`RestClient`), `AccountServiceClient`, `AccountCallResult` (sealed: `Completed`/`Rejected`/`Unavailable`/`UpstreamError`), `InternalTransferRequest`/`InternalTransferResult` (дубли DTO account-service);
-- `transfer` — `Transfer` (`Persistable`), `TransferStatus`, `TransferRepository` (`findByIdForUpdate`, `lockStalePending`), `TransferProcessor` (транзакции через `TransactionTemplate`), `KeyedLock`, `ProcessingResult`, `TransferService`, `TransferController`, DTO (`CreateTransferRequest`, `TransferResponse`, `CreateTransferResult`), исключения (`SameAccountException`, `InvalidIdempotencyKeyException`, `IdempotencyKeyReusedException`, `UpstreamErrorException`, `TransferNotFoundException`, `TransferAccessDeniedException`), `PendingRetryProperties`, `PendingRetryConfig`, `PendingTransferRetrier`, `PendingRetryScheduling`;
+- `transfer` — `Transfer` (`Persistable`), `TransferStatus`, `TransferRepository` (`findByIdForUpdate`, `lockStalePending`), `TransferProcessor` (транзакции через `TransactionTemplate`), `KeyedLock`, `ProcessingResult`, `TransferService`, `TransferController`, DTO (`CreateTransferRequest`, `TransferResponse`, `CreateTransferResult`), исключения (`*Exception`), `PendingRetryProperties`, `PendingRetryConfig`, `PendingTransferRetrier`, `PendingRetryScheduling`;
 - `outbox` — `OutboxEvent`, `OutboxRepository`, `OutboxWriter`, `OutboxPublisher`, `OutboxScheduling`, `OutboxTopicConfig`, `OutboxProperties`, `OutboxConfig`, `SendFailures`, `OutboxCleaner`, `OutboxCleanupScheduling`, `OutboxCleanupProperties`.
-
-Тесты transfer-service: `support/` (`IntegrationTestBase` с `account-service.retry-backoff=0ms` и выключенным добиванием, `PostgresTestConfig`, `JwtTestConfig`, `TestTokens`, `AccountMock` на `MockRestServiceServer` с `@Primary` `RestClient`, `AccountMockTestConfig`), быстрые тесты (`TransferTest`, `KeyedLockTest`, `TransferServiceTest`, `TransferServiceGetTest`, `PendingRetryPropertiesTest`, `PendingRetrySchedulingTest`, конфигурация JWT и клиента, обработчики ошибок), интеграционные (`TransferRepositoryTest`, `TransferProcessorTest`, `TransferProcessorIntegrationTest`, `TransferCreateApiTest`, `TransferIdempotencyApiTest`, `TransferGetApiTest`, `TransferRaceApiTest`, `PendingTransferRetrierIntegrationTest`, `TransferRetryStateTest`, `SecurityConfigTest`, `JwtKeyStartupTest`). Ожидания `MockRestServiceServer` регистрируются до первого запроса. Ожидаемые `ERROR` в логах тестов, провоцирующих ошибки, не подавляются.
-
-Тесты outbox (transfer-service): `outbox/` — `OutboxEventTest`, `OutboxPropertiesTest`, `OutboxSchedulingTest` (быстрые); `OutboxRepositoryIntegrationTest`, `OutboxWriterIntegrationTest`, `OutboxPublisherIntegrationTest` (общий контекст, `KafkaTemplate` подменён Mockito), `OutboxDisabledInSharedContextTest`, `TransferOutboxApiTest` (сквозной `POST /transfers` → `outbox_events`), `OutboxKafkaIntegrationTest` (настоящий брокер); `transfer/TransferProcessorOutboxIntegrationTest` (запись, гонка двух экземпляров, откат); этапы доработок: `SendFailuresTest`, `OutboxPendingGaugeTest`, `OutboxCleanerIntegrationTest`, `OutboxCleanupPropertiesTest`, `OutboxCleanupSchedulingTest`, `EventHeadersContractTest`. `IntegrationTestBase` выключает публикацию (`app.outbox.enabled=false`); `KafkaIntegrationTestBase` + `KafkaTestConfig` дают единственный дополнительный контекст (свой Postgres и Kafka, планировщик с интервалом в час, проходы вызываются из теста). Тесты `outbox_events` чистят таблицу перед собой или ищут свои события по `aggregate_id`.
-
-Тесты account-service (`src/test`): `support/IntegrationTestBase` (`@Import` `PostgresTestConfig` + `JwtTestConfig`; один контейнер Postgres и один кэшированный контекст на прогон; помощники `bearer`, `expiredBearer`, `ownerBearer`, `ownerOf`); интеграционные — `AuthApiTest`, `AccountApiTest`, `AccountOwnershipTest`, `DepositAndHistoryTest`, `DepositIdempotencyTest`, `InternalTransferTest`, `InternalApiSecurityTest`, `JwtAuthenticationTest`, `SecurityConfigTest`, `PasswordEncoderConfigTest`, `DataSourceSettingsTest`, `JwtTokenServiceTest`, `LedgerImmutabilityTest`, `LockTimeoutTest` (свой контекст с `lock_timeout = 500ms`, отдельный контейнер); быстрые — `JwtKeyLoaderTest`, `CurrentUserTest`, `ApiErrorSecurityHandlerTest`, `DomainModelTest`, `GlobalExceptionHandlerTest`, `InternalApiTokenFilterTest`; точность суммы: `transfer/AmountPrecisionTest`. Классы названы `*Test`, а не `*IT`: CI запускает `mvn verify` без Failsafe, `*IT` не выполнились бы. Проводки и аудит не очищаются (триггеры), тесты создают уникальные данные.
 
 **notification-service** (`io.moneyflow.notification.*`):
 - `common` — `ApiError`;
@@ -238,13 +226,19 @@ transfers-springboot/
 - `consumer` — `TransferEventsListener` (`@KafkaListener`, `autoStartup` от `app.consumer.enabled`), `TransferEventParser`, `ParsedEvent`, `EventParseException`, `ErrorClassification`, `ConsumerErrorHandlingConfig` (`DefaultErrorHandler`, `DeadLetterPublishingRecoverer`), `ConsumerTopicConfig` (`NewTopic` для DLT), `ConsumerProperties`, `ConsumerPropertiesConfig`, `DltObserver`;
 - `dispatch` — `NotificationChannel`, `LoggingNotificationChannel`, `NotificationDispatcher` (`runOnce()` → `Report(sent, failed, reclaimed, retried)`), `DispatchScheduling`, `DispatchProperties`, `DispatchPropertiesConfig`.
 
-Тесты notification-service: `support/` (`IntegrationTestBase` с выключенными потребителем и dispatcher, `PostgresTestConfig`; `KafkaIntegrationTestBase` и `KafkaTestConfig` с `apache/kafka:4.1.2` и шпионами `@MockitoSpyBean`; `TestEvents`); быстрые: `NotificationMessagesTest`, `NotificationTest`, `ConsumerPropertiesTest`, `ErrorClassificationTest`, `TransferEventParserTest`, `TransferEventsListenerTest`, `ConsumerErrorHandlingConfigTest`, `DispatchPropertiesTest`, `DispatchSchedulingTest`, `LoggingNotificationChannelTest`; на PostgreSQL: `NotificationServiceApplicationTests`, `NotificationRepositoryTest`, `NotificationServiceTest`, `NotificationServiceClockTest`, `NotificationDispatcherTest`; на брокере: `TransferEventsKafkaIntegrationTest`; этапы доработок: `DltObserverTest`, `NotificationServiceValidationTest`, `InternalApiPropertiesTest`, `InternalApiTokenFilterTest`, `InternalNotificationApiTest`.
+**Тесты** (список классов — `Glob` по `src/test`; здесь правила и базовые классы):
+
+- Классы названы `*Test`, а не `*IT`: CI запускает `mvn verify` без Failsafe, `*IT` не выполнились бы. Быстрые тесты не поднимают контекст; интеграционные идут на Testcontainers.
+- **account-service:** `support/IntegrationTestBase` (`@Import` `PostgresTestConfig` + `JwtTestConfig`; один контейнер Postgres и один кэшированный контекст на прогон; помощники `bearer`, `expiredBearer`, `ownerBearer`, `ownerOf`). `LockTimeoutTest` — свой контекст с `lock_timeout = 500ms` и отдельный контейнер. Проводки и аудит не очищаются (триггеры), тесты создают уникальные данные.
+- **transfer-service:** `support/` — `IntegrationTestBase` (`account-service.retry-backoff=0ms`, добивание `PENDING` и публикация outbox выключены: `app.outbox.enabled=false`), `PostgresTestConfig`, `JwtTestConfig`, `TestTokens`, `AccountMock` на `MockRestServiceServer` с `@Primary` `RestClient`, `AccountMockTestConfig`. Ожидания `MockRestServiceServer` регистрируются до первого запроса. Ожидаемые `ERROR` в логах тестов, провоцирующих ошибки, не подавляются. Планировщики в тестах не работают, проходы вызываются из теста (`runOnce()`). `KafkaIntegrationTestBase` + `KafkaTestConfig` дают единственный дополнительный контекст (свой Postgres и Kafka, планировщик с интервалом в час); настоящий брокер только в `OutboxKafkaIntegrationTest`, в `OutboxPublisherIntegrationTest` (общий контекст) `KafkaTemplate` подменён Mockito. Тесты `outbox_events` чистят таблицу перед собой или ищут свои события по `aggregate_id`.
+- **notification-service:** `support/` — `IntegrationTestBase` (потребитель и dispatcher выключены), `PostgresTestConfig`, `KafkaIntegrationTestBase` и `KafkaTestConfig` (`apache/kafka:4.1.2`, шпионы `@MockitoSpyBean`), `TestEvents`; на брокере — `TransferEventsKafkaIntegrationTest`.
 
 ## 7. Конфигурация и запуск
 
 - `application.yml` каждого сервиса (в `src/main/resources/`) читает значения из переменных окружения со значениями по умолчанию для локальной разработки (остаются по решению автора):
   `SERVER_PORT`, `SPRING_DATASOURCE_URL/USERNAME/PASSWORD`, `SPRING_KAFKA_BOOTSTRAP_SERVERS`; **`INTERNAL_API_TOKEN`** (по умолчанию `internal_dev_token`; пустое значение останавливает старт) нужен account-service и notification-service (проверяют) и transfer-service (отправляет), значение должно совпадать; notification-service не подключает `.env`, при запуске из IDE ему нужна переменная окружения. transfer-service дополнительно: `ACCOUNT_SERVICE_URL` (по умолчанию `http://localhost:8081`, в Compose `http://account-service:8080`), `PENDING_RETRY_ENABLED` (по умолчанию `true`), `OUTBOX_ENABLED` (по умолчанию `true`); `SPRING_DATA_REDIS_*` ему не нужны. notification-service дополнительно: `CONSUMER_ENABLED` и `DISPATCH_ENABLED` (по умолчанию `true`; остальные параметры `app.consumer.*` и `app.dispatch.*` только в `application.yml`). Параметры доработок в `application.yml` (проверяются при старте): `app.consumer.retry.*`, `app.dispatch.lease`, `app.dispatch.retry.*`, `app.internal.api-token`; `app.pending-retry.max-attempts` / `max-age`, `app.outbox.max-attempts`, `app.outbox.cleanup.*`, `account-service.read-timeout` (8s). В Compose и `.env.example` переменные есть.
   **`JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`** — абсолютные пути к PEM-ключам, значений по умолчанию нет (старт без них падает); account-service нужны оба, transfer-service только `JWT_PUBLIC_KEY_PATH`. Для IDE/Maven лежат в `.env` (прямые слэши); `application.yml` подключает `.env` через `spring.config.import: optional:file:.env[.properties]` (и `../.env`). В Docker пути фиксированы в `docker-compose.yml` (`/keys/...`), хостовые из `.env` в контейнер не попадают.
+- account-service: `TRANSFER_FEE_PERCENT` (0, комиссия выключена; Compose передаёт её в контейнер), `REVERSAL_WINDOW` (24h); минимум комиссии по валютам — `app.fees.transfer.minimum` в `application.yml` (решения 100, 102, 107).
 - Пароли по умолчанию: `account_dev_password`, `transfer_dev_password`, `notification_dev_password`; админ Postgres `postgres_dev_password`. Переопределяются через `.env` (`ACCOUNT_DB_PASSWORD` и т. д.). Реальные секреты не коммитить.
 - Хостовые порты инфраструктуры: **Postgres 5433** (`POSTGRES_HOST_PORT`, чтобы не конфликтовать с локальным PostgreSQL на 5432), Kafka для IDE `localhost:29092`, внутри сети Docker `kafka:9092`, Redis 6379 (контейнер есть, transfer-service им не пользуется).
 - Запуск:
@@ -275,41 +269,20 @@ transfers-springboot/
 
 ## 8. Статус
 
-Сделано:
-- [x] Каркас: Maven-модули, три пустых Spring Boot сервиса на нужных стартерах, `events-contract`
-- [x] Миграции Flyway во всех трёх сервисах, init-скрипт баз и ролей
-- [x] Dockerfile, docker-compose (профили, healthcheck, лимиты), CI на GitHub Actions
-- [x] В каждом сервисе тест «контекст поднимается и миграции применяются» на Testcontainers
-- [x] Базовый `SecurityConfig` в account/transfer: открыты только `/actuator/health/**` и `/actuator/prometheus`, остальное закрыто
-- [x] account-service: сущности и репозитории, создание счёта, баланс, пополнение с идемпотентностью (V3), история с пагинацией, внутренний атомарный перевод с идемпотентностью по `transferId`, аудит, единый формат ошибок, 503 при сбоях блокировок, защита `/internal/**` общим секретом, пул и `lock_timeout` в `application.yml`
-- [x] Тесты account-service написаны (в том числе гонки: 50 параллельных списаний, встречные переводы, одинаковый `transferId`/`Idempotency-Key`)
+Сделано (причины — `docs/decisions.md`, чек-листы ручной проверки — `README.md`; устройство — разделы 3–7):
 
-- [x] JWT в account-service (этапы 1–9 нового плана): ключи и загрузка, выдача токена, PasswordEncoder, регистрация/вход, ресурс-сервер с 401/403 в `ApiError`, владение счетами, история, `initiatorId` во внутреннем переводе, Compose/`.env.example`, документация; тесты написаны вместе с этапами
+- [x] Каркас: Maven-модули, `events-contract`, Flyway, init-скрипт баз и ролей, Dockerfile, Compose, CI; в каждом сервисе тест «контекст поднимается и миграции применяются».
+- [x] account-service: счета, баланс, пополнение с идемпотентностью, история, внутренний атомарный перевод, аудит, JWT и владение счетами, защита `/internal/**`. Тесты включают гонки: 50 параллельных списаний, встречные переводы, одинаковые `transferId` и `Idempotency-Key`.
+- [x] transfer-service: `POST /transfers` и `GET /transfers/{id}`, клиент account-service, фоновое добивание `PENDING`, outbox и публикация в Kafka. notification-service: потребитель с повторами и DLT, dispatcher с заменяемым каналом.
+- [x] Доработки надёжности (решения 57–68), OpenAPI и Swagger UI (решения 69–70), мониторинг: Prometheus, алерты с тестами `promtool`, Grafana (решения 71–77), сценарии k6 и базовый замер 2026-12-01 (решения 78–80).
+- [x] Ledger (решения 81–84) и сверка (решения 85–88): метрики `ledger.reconciliation.*`, три алерта, панели; имена метрик подтверждены выводом `/actuator/prometheus`.
+- [x] Замер после ledger и подбор пула (решения 89–91): замедления не видно, цена ledger не выделена; пул 20 надёжного выигрыша не дал (хвост ожидания на `hot-recipient` хуже), оставлены 10 и `5s`, контрольная серия снята 2026-12-06; проверка `unbalanced_journal` оптимизации не требует, пока 2,7 с укладывается в интервал 5 минут.
+- [x] Кэш баланса в Redis (решения 92–96): запись после коммита с проверкой `version` (Lua), панели 28–32. Замер (решение 97): ≈ +53% запросов/с и p95 −33% на `balance`; на записи (`transfers`) разницы за пределами шума нет.
+- [x] Сбой потребителя notification-service (решения 98–99): причина — ошибка Kafka 4.1.1 (KAFKA-19888), образ заменён на 4.1.2; не проверено, что под нагрузкой на 4.1.2 сбой не повторяется; остаются алерт `NotificationConsumerLagNotDraining` и шаг сохранения журналов в `docs/load-testing.md`.
+- [x] Комиссии и возврат перевода (решения 100–107): комиссия отправителя сверху, возврат в ledger и в transfer-service (`REVERSED`), событие и уведомление, проверка сверки `reversal`, счётчики и панели; замер записи без цены за пределами шума (`docs/load-testing.md`, решение 106)
 
-- [x] `mvn verify` зелёный, account-service запускается с ключами из IDE/Maven и в контейнере (подтвердил автор)
-- [x] Зелёный `mvn -B verify` в CI после пуша
+Проверка: `mvn verify` и `mvn -B verify` в CI зелёные, ручные проверки по чек-листам README пройдены (подтвердил автор).
 
-- [x] transfer-service (этапы 1–12): JWT по публичному ключу, `POST /transfers` с идемпотентностью (201/200/202/409/422/502), `GET /transfers/{id}`, клиент account-service (таймауты, повтор с тем же `transferId`), явные короткие транзакции, фоновое добивание `PENDING`, Compose и документация. Тесты написаны вместе с этапами.
-- [x] `mvn verify` зелёный, ручная проверка transfer-service по чек-листу из README пройдена (IDE и контейнер, добив `PENDING` после остановки и запуска account-service) (подтвердил автор)
-
-- [x] transfer-service: outbox и публикация в Kafka (этапы 1–5 задачи outbox): запись события в транзакции финализации, publisher с `SKIP LOCKED`, продюсер с ограниченными таймаутами, флаг `OUTBOX_ENABLED`, Compose и документация. Тесты написаны вместе с этапами.
-
-- [x] `mvn verify` зелёный после задачи outbox, включая тесты на Kafka-контейнере Testcontainers; ручная проверка по чек-листу «Ручная проверка outbox и Kafka» из README пройдена, включая живой планировщик и недоступную Kafka (подтвердил автор)
-
-- [x] notification-service (этапы 1–5): основа и дедупликация, потребитель с повторами и DLT, dispatcher с заменяемым каналом, тесты на брокере Testcontainers, флаги `CONSUMER_ENABLED` и `DISPATCH_ENABLED`, Compose и документация. Тесты написаны вместе с этапами.
-- [x] `mvn verify` зелёный после каждого этапа 1–4 notification-service (подтвердил автор).
-- [x] Ручная проверка notification-service по чек-листу из README и `mvn verify`
-- [x] Доработки надёжности, этапы 1–8 (решения 57–68): повторы потребителя и видимость, dispatcher с арендой, повторы и ручная повторная отправка, «парковка» и очистка outbox, `event-id` в контракте, предел добивания `PENDING`, таймаут 8 с, точность суммы, `GET /accounts`, Compose и документация. Тесты написаны вместе с этапами.
-- [x] `mvn verify` зелёный по всему проекту после этапов 5 и 7 (подтвердил автор).
-- [x] Ручная проверка доработок по чек-листам из README.
-- [x] OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), витрина в начале README. Тесты написаны.
-- [x] Мониторинг, этап 1 (решения 71–74): гистограммы, `outbox.pending` с тестом, Prometheus, алерты с тестами, CI. Правила проверены `promtool`; проверку этапа подтвердил автор.
-- [x] Мониторинг, этап 2 (решения 75–77): Grafana и дашборд; автор подтвердил, что переводы отображаются, память поднята до 512 МБ.
-- [x] Нагрузочный тест, этапы 3–4 (решения 78–80): сценарии k6, переменные пула и `lock_timeout`, базовый замер 2026-12-01 (таблицы и разбор в `docs/load-testing.md`). Результат `mvn verify` после этапа 3 не сообщался.
-- [x] Ledger (этап 5 плана, решения 81–84, `mvn verify` зелёный) и сверка ledger (этап 6, решения 85–88): `LedgerReconciliation`, расписание `app.ledger.reconciliation.*`, метрики `ledger.reconciliation.*`, три алерта с тестами `promtool`, панели дашборда. `mvn verify` зелёный, имена метрик подтверждены фактическим выводом.
-- Замер после ledger и подбор пула (этап 7, решения 89–91): замедления не видно, цена ledger не выделена; пул 20 надёжного выигрыша не дал (хвост ожидания на `hot-recipient` хуже), оставлены 10 и `5s`, контрольная серия снята 2026-12-06 (решение 90). Проверка `unbalanced_journal`: оптимизация не нужна, пока 2,7 с укладывается в интервал 5 минут (решение 91). Сбой отправки уведомлений разобран, решения 98–99.
-- [x] Кэш баланса в Redis (этап 8, решения 92–96): пакет `cache` в account-service (`BalanceCache`, `BalanceQueryService`), запись после коммита с проверкой `version` (Lua), параметры `app.balance-cache.*`, метрики, панели 28–32, тесты `BalanceCacheTest`; `mvn verify` зелёный. Замер чтения (этап 9, решение 97): ≈ +53% запросов/с, p95 −33% на `balance`; запись (`transfers`): разницы за пределами шума нет.
-- [x] Сбой потребителя notification-service (решения 98–99): причина — ошибка Kafka 4.1.1 (KAFKA-19888), образ заменён на 4.1.2; не проверено, что под нагрузкой на 4.1.2 сбой не повторяется; алерт `NotificationConsumerLagNotDraining` и шаг сохранения журналов в `docs/load-testing.md` остаются.
 - Известные пределы по базовому замеру (не исправлялись): публикация outbox и диспетчер уведомлений обрабатывают меньше 100 записей в секунду каждый; переводы одному получателю упираются в блокировку его счёта; пулы по 10 соединений заполняются.
 
 Не сделано: реальный канал отправки уведомлений (email, push), повторная обработка сообщений из DLT, лимиты переводов на пользователя на Redis, Kubernetes.
@@ -324,12 +297,11 @@ transfers-springboot/
 6. ~~Доработки надёжности~~ — реализовано (см. «Статус» и решения 57–68).
 7. ~~OpenAPI, Swagger UI и витрина в README~~ — реализовано (решения 69–70).
 8. ~~Мониторинг, нагрузочный тест, ledger и кэш баланса~~ — реализовано (решения 71–99).
+9. ~~Комиссии и возврат перевода~~ — реализовано (решения 100–107).
 
 Возможные дальнейшие улучшения:
 
 - Лимиты переводов на пользователя в transfer-service на Redis (счётчики, rate limiting; решение 29, которое придётся обновить). Правила (что считается, окно, поведение при недоступном Redis) описать до начала; Redis уже используется кэшем баланса, политику вытеснения пересмотреть с учётом обоих потребителей.
-- Возврат перевода (`POST /transfers/{id}/reversal`): компенсирующие проводки в ledger, новый статус и событие.
-- Комиссии: отдельная проводка на системный счёт комиссий в ledger.
 - Выписка за период с фильтрами и описание операции; поиск по описанию средствами Postgres (`tsvector`, GIN).
 - Конвертация валют: котировка со сроком жизни, курсы из таблицы, позиции банка в ledger, баланс журнала по каждой валюте.
 - Холд и подтверждение (резервирование суммы, затем capture или release).

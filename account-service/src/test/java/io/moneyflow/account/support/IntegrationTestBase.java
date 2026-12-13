@@ -49,10 +49,16 @@ import java.util.function.IntFunction;
  * <p>Плановая сверка ledger выключена: тесты создают данные в обход сервисов и проверяют сверку вызовом
  * {@code runOnce()} напрямую, а фоновый проход менял бы метрики посреди теста.
  *
+ * <p>Комиссия за перевод в общем контексте выключена ({@code app.fees.transfer.percent=0}, значение из окружения
+ * не подхватывается): тесты переводов и ledger считают суммы без комиссии. Поведение с комиссией проверяет
+ * {@code TransferFeeTest}: он собирает {@code TransferService} с нужной ставкой поверх тех же репозиториев и базы,
+ * не заводя второй контекст.
+ *
  * <p>Redis (кэш баланса) тоже один контейнер на прогон. Таймаут команд в тестах 1 с вместо 200 мс из application.yml:
  * медленная машина не должна давать ложные ошибки кэша. Тест недоступности ставит контейнер на паузу.
  */
-@SpringBootTest(properties = {"app.ledger.reconciliation.enabled=false", "spring.data.redis.timeout=1s"})
+@SpringBootTest(properties = {"app.ledger.reconciliation.enabled=false", "spring.data.redis.timeout=1s",
+        "app.fees.transfer.percent=0"})
 @AutoConfigureMockMvc
 @Import({PostgresTestConfig.class, RedisTestConfig.class, JwtTestConfig.class})
 public abstract class IntegrationTestBase {

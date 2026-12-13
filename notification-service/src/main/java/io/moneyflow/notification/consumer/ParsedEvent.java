@@ -2,6 +2,7 @@ package io.moneyflow.notification.consumer;
 
 import io.moneyflow.events.TransferCompletedEvent;
 import io.moneyflow.events.TransferFailedEvent;
+import io.moneyflow.events.TransferReversedEvent;
 
 /**
  * Разобранное событие. Записи контракта {@code events-contract} общего предка не имеют (и менять контракт
@@ -14,5 +15,8 @@ public sealed interface ParsedEvent {
     }
 
     record Failed(TransferFailedEvent event) implements ParsedEvent {
+    }
+
+    record Reversed(TransferReversedEvent event) implements ParsedEvent {
     }
 }

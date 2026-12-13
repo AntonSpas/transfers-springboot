@@ -62,6 +62,10 @@ class InternalTransferTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.debit.type").value("TRANSFER_DEBIT"))
                 .andExpect(jsonPath("$.credit.type").value("TRANSFER_CREDIT")));
 
+        // комиссия в общем контексте выключена: сумма перевода равна списанию, fee = 0
+        assertThat(decimal(json.get("amount"))).isEqualByComparingTo("30.25");
+        assertThat(decimal(json.get("fee"))).isEqualByComparingTo("0");
+        assertThat(decimal(json.get("debit").get("amount"))).isEqualByComparingTo("30.25");
         assertThat(decimal(json.get("debit").get("balanceAfter"))).isEqualByComparingTo("69.75");
         assertThat(decimal(json.get("credit").get("balanceAfter"))).isEqualByComparingTo("50.25");
         assertThat(balanceOf(from)).isEqualByComparingTo("69.75");

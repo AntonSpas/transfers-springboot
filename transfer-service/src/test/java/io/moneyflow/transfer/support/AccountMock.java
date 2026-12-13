@@ -40,6 +40,7 @@ public class AccountMock {
     private final MockRestServiceServer server;
     private final RestClient restClient;
     private final List<JsonNode> requests = new CopyOnWriteArrayList<>();
+    private final List<JsonNode> reversalRequests = new CopyOnWriteArrayList<>();
 
     public AccountMock(String baseUrl, String internalToken) {
         this.baseUrl = baseUrl;
@@ -63,6 +64,7 @@ public class AccountMock {
     public void reset() {
         server.reset();
         requests.clear();
+        reversalRequests.clear();
     }
 
     public void verify() {
@@ -74,6 +76,37 @@ public class AccountMock {
         return List.copyOf(requests);
     }
 
+    /** Тела всех принятых запросов {@code POST /internal/transfers/{id}/reversal} в порядке поступления. */
+    public List<JsonNode> reversalRequests() {
+        return List.copyOf(reversalRequests);
+    }
+
+    /** Ожидаемый вызов возврата данного перевода: путь, метод, секрет; тело записывается для проверок. */
+    public ResponseActions expectReversal(ExpectedCount count, UUID transferId) {
+        RequestMatcher recorder = request ->
+                reversalRequests.add(MAPPER.readTree(((MockClientHttpRequest) request).getBodyAsString()));
+        return server.expect(count, requestTo(baseUrl + "/internal/transfers/" + transferId + "/reversal"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Internal-Token", internalToken))
+                .andExpect(recorder);
+    }
+
+    /** 201 с телом возврата как у account-service; transferId берётся из пути, владелец отправителя из запроса. */
+    public ResponseCreator reversed() {
+        return request -> {
+            JsonNode body = MAPPER.readTree(((MockClientHttpRequest) request).getBodyAsString());
+            String path = request.getURI().getPath();
+            String transferId = path.substring(path.indexOf("/internal/transfers/") + "/internal/transfers/".length(),
+                    path.length() - "/reversal".length());
+            String json = ("{\"transferId\":\"%s\",\"fromOwnerId\":\"%s\",\"toOwnerId\":\"%s\",\"amount\":10.5000,"
+                    + "\"fee\":0.0000,\"currency\":\"USD\","
+                    + "\"debit\":{\"type\":\"REVERSAL_DEBIT\"},\"credit\":{\"type\":\"REVERSAL_CREDIT\"}}")
+                    .formatted(transferId, body.get("initiatorId").asText(), UUID.randomUUID());
+            return withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(json)
+                    .createResponse(request);
+        };
+    }
+
     /** Ожидаемый вызов: нужный путь, метод, секрет; тело запроса записывается для проверок. */
     public ResponseActions expectCall(ExpectedCount count) {
         RequestMatcher recorder = request -> requests.add(MAPPER.readTree(((MockClientHttpRequest) request).getBodyAsString()));
@@ -83,13 +116,32 @@ public class AccountMock {
                 .andExpect(recorder);
     }
 
-    /** 201 с телом как у account-service; {@code transferId} и владелец списания берутся из запроса. */
+    /** 201 с телом как у account-service без комиссии ({@code fee: 0}); {@code transferId} и владелец списания берутся из запроса. */
     public ResponseCreator created() {
+        return createdWithFee("0.0000");
+    }
+
+    /**
+     * 201 с телом как у account-service: сумма перевода из запроса, {@code fee} как задано (литерал числа JSON),
+     * {@code transferId} и владелец списания из запроса.
+     */
+    public ResponseCreator createdWithFee(String fee) {
+        return createdBody(fee);
+    }
+
+    /** 201 в формате старой версии account-service, в теле которого поля {@code fee} ещё нет. */
+    public ResponseCreator createdWithoutFeeField() {
+        return createdBody(null);
+    }
+
+    private ResponseCreator createdBody(String fee) {
         return request -> {
             JsonNode body = MAPPER.readTree(((MockClientHttpRequest) request).getBodyAsString());
-            String json = ("{\"transferId\":\"%s\",\"fromOwnerId\":\"%s\",\"toOwnerId\":\"%s\","
+            String feeField = fee == null ? "" : "\"fee\":%s,".formatted(fee);
+            String json = ("{\"transferId\":\"%s\",\"fromOwnerId\":\"%s\",\"toOwnerId\":\"%s\",\"amount\":%s,%s"
                     + "\"debit\":{\"balanceAfter\":1.0000},\"credit\":{\"balanceAfter\":2.0000}}")
-                    .formatted(body.get("transferId").asText(), body.get("initiatorId").asText(), UUID.randomUUID());
+                    .formatted(body.get("transferId").asText(), body.get("initiatorId").asText(), UUID.randomUUID(),
+                            body.get("amount").asText(), feeField);
             return withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(json)
                     .createResponse(request);
         };

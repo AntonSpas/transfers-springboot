@@ -1,9 +1,16 @@
 package io.moneyflow.account.ledger;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.moneyflow.account.account.CurrencyRepository;
+import io.moneyflow.account.audit.AuditService;
+import io.moneyflow.account.cache.BalanceCache;
+import io.moneyflow.account.fee.FeeProperties;
+import io.moneyflow.account.fee.TransferFeeCalculator;
 import io.moneyflow.account.ledger.LedgerReconciliation.Check;
 import io.moneyflow.account.ledger.LedgerReconciliation.Result;
 import io.moneyflow.account.support.IntegrationTestBase;
+import io.moneyflow.account.transaction.AccountTransactionRepository;
+import io.moneyflow.account.transfer.TransferReversalService;
 import io.moneyflow.account.transfer.TransferService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -32,6 +40,18 @@ class LedgerReconciliationTest extends IntegrationTestBase {
     LedgerReconciliation reconciliation;
     @Autowired
     TransferService transferService;
+    @Autowired
+    TransferReversalService reversals;
+    @Autowired
+    AccountTransactionRepository transactions;
+    @Autowired
+    AuditService audit;
+    @Autowired
+    CurrencyRepository currencies;
+    @Autowired
+    LedgerService ledger;
+    @Autowired
+    BalanceCache balanceCache;
     @Autowired
     PlatformTransactionManager txManager;
     @Autowired
@@ -66,6 +86,30 @@ class LedgerReconciliationTest extends IntegrationTestBase {
         assertThat(result.of(Check.UNBALANCED_JOURNAL).sample()).doesNotContainAnyElementsOf(journals);
         assertThat(transactions).hasSize(4);   // два пополнения, списание и зачисление
         assertThat(journals).hasSize(3);
+    }
+
+    @Test
+    void reversalWithFee_createdThroughServices_isNotReported() {
+        UUID from = newAccount("RUB", "1000");
+        UUID to = newAccount("RUB", "0");
+        UUID transferId = UUID.randomUUID();
+        FeeProperties properties = new FeeProperties(new FeeProperties.Transfer(new BigDecimal("1"), Map.of()));
+        TransferService withFee = new TransferService(accounts, transactions, audit, currencies, ledger, balanceCache,
+                new TransferFeeCalculator(properties));
+        new TransactionTemplate(txManager).executeWithoutResult(status ->
+                withFee.transfer(transferId, ownerOf(from), from, to, new BigDecimal("100.00"), "RUB"));
+
+        reversals.reverse(transferId, ownerOf(from));
+
+        UUID reversalJournal = jdbc.queryForObject("select r.id from ledger_journals r "
+                + "join ledger_journals o on o.id = r.reverses_journal_id where o.transfer_id = ?", UUID.class, transferId);
+        assertThat(jdbc.queryForObject("select count(*) from ledger_entries where journal_id = ?", Integer.class,
+                reversalJournal)).isEqualTo(3);
+
+        Result result = reconciliation.inspect(LIMIT);
+
+        assertThat(result.of(Check.REVERSAL).sample()).doesNotContain(reversalJournal);
+        assertThat(result.of(Check.UNBALANCED_JOURNAL).sample()).doesNotContain(reversalJournal);
     }
 
     @Test

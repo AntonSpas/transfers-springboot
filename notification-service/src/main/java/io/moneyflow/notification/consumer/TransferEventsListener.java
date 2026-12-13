@@ -38,6 +38,7 @@ public class TransferEventsListener {
         switch (parser.parse(record)) {
             case ParsedEvent.Completed completed -> notificationService.handle(completed.event());
             case ParsedEvent.Failed failed -> notificationService.handle(failed.event());
+            case ParsedEvent.Reversed reversed -> notificationService.handle(reversed.event());
         }
     }
 }

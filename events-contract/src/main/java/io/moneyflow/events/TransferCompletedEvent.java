@@ -18,6 +18,10 @@ import java.util.UUID;
  * @param toOwnerId     владелец счёта зачисления (кого уведомить о поступлении). Необязательное поле, добавленное
  *                      позже (решение 9: контракт только расширяется): в событиях, записанных до его появления,
  *                      оно отсутствует, и консьюмер читает его как {@code null}
+ * @param fee           комиссия, которую отправитель заплатил сверх {@code amount} (получатель получил {@code amount},
+ *                      с отправителя списано {@code amount + fee}). Необязательное поле, добавленное так же, как
+ *                      {@code toOwnerId}: в событиях старого формата его нет, и они читаются как комиссия 0.
+ *                      {@code null} при создании заменяется нулём, поэтому {@link #fee()} никогда не {@code null}
  */
 public record TransferCompletedEvent(
         UUID eventId,
@@ -28,5 +32,12 @@ public record TransferCompletedEvent(
         BigDecimal amount,
         String currency,
         Instant occurredAt,
-        UUID toOwnerId) {
+        UUID toOwnerId,
+        BigDecimal fee) {
+
+    public TransferCompletedEvent {
+        if (fee == null) {
+            fee = BigDecimal.ZERO;
+        }
+    }
 }

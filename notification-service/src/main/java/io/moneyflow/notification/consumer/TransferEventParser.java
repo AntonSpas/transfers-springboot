@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.moneyflow.events.EventTypes;
 import io.moneyflow.events.TransferCompletedEvent;
 import io.moneyflow.events.TransferFailedEvent;
+import io.moneyflow.events.TransferReversedEvent;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
 import org.springframework.stereotype.Component;
@@ -17,8 +18,8 @@ import java.nio.charset.StandardCharsets;
  * контракт только расширяется, решение 9).
  *
  * <p>Проверяются только поля, без которых уведомление не построить: {@code eventId} (ключ дедупликации),
- * {@code transferId}, {@code initiatorId}, {@code amount}, {@code currency} и для отказа {@code reason}.
- * Остальные поля (счета, {@code occurredAt}) консьюмер не использует, и строгость к ним только отправила бы
+ * {@code transferId}, {@code initiatorId}, {@code amount}, {@code currency} и для отказа {@code reason}
+ * (для возврата полей столько же, как у выполненного перевода). Остальные поля (счета, {@code occurredAt}) консьюмер не использует, и строгость к ним только отправила бы
  * в DLT событие, которое можно обработать. {@code toOwnerId} необязателен по контракту.
  *
  * <p>Любая проблема разбора даёт {@link EventParseException}: повтор такого сообщения бесполезен.
@@ -41,6 +42,7 @@ public class TransferEventParser {
         return switch (type) {
             case EventTypes.TRANSFER_COMPLETED -> new ParsedEvent.Completed(validate(read(payload, TransferCompletedEvent.class)));
             case EventTypes.TRANSFER_FAILED -> new ParsedEvent.Failed(validate(read(payload, TransferFailedEvent.class)));
+            case EventTypes.TRANSFER_REVERSED -> new ParsedEvent.Reversed(validate(read(payload, TransferReversedEvent.class)));
             default -> throw new EventParseException("Неизвестный тип события: " + type);
         };
     }
@@ -83,6 +85,16 @@ public class TransferEventParser {
         require(event.amount(), "amount", name);
         requireText(event.currency(), "currency", name);
         requireText(event.reason(), "reason", name);
+        return event;
+    }
+
+    private static TransferReversedEvent validate(TransferReversedEvent event) {
+        String name = TransferReversedEvent.class.getSimpleName();
+        require(event.eventId(), "eventId", name);
+        require(event.transferId(), "transferId", name);
+        require(event.initiatorId(), "initiatorId", name);
+        require(event.amount(), "amount", name);
+        requireText(event.currency(), "currency", name);
         return event;
     }
 

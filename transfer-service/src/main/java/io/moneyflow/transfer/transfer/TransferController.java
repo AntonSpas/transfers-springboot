@@ -38,9 +38,11 @@ public class TransferController {
     static final int MAX_IDEMPOTENCY_KEY_LENGTH = 100;
 
     private final TransferService service;
+    private final TransferReversalService reversalService;
 
-    public TransferController(TransferService service) {
+    public TransferController(TransferService service, TransferReversalService reversalService) {
         this.service = service;
+        this.reversalService = reversalService;
     }
 
     @Operation(summary = "Создать перевод (идемпотентно)",
@@ -89,6 +91,31 @@ public class TransferController {
     @GetMapping("/{id}")
     public TransferResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         return TransferResponse.from(service.get(id, CurrentUser.id(jwt)));
+    }
+
+    @Operation(summary = "Вернуть перевод",
+            description = "Возврат целиком, один раз, только своего перевода в статусе COMPLETED и в пределах окна "
+                    + "app.reversal.window account-service. Получатель возвращает сумму, отправитель получает её вместе "
+                    + "с комиссией. Повтор уже возвращённого перевода возвращает 200 без нового движения денег. "
+                    + "После 503 повторите запрос.")
+    @ApiResponse(responseCode = "201", description = "Перевод возвращён этим запросом (статус REVERSED)")
+    @ApiResponse(responseCode = "200", description = "Перевод уже был возвращён: тот же результат")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: перевод другого пользователя",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "TRANSFER_NOT_FOUND",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "409", description = "TRANSFER_NOT_REVERSIBLE (перевод не COMPLETED), "
+            + "REVERSAL_INSUFFICIENT_FUNDS (у получателя уже нет денег) или REVERSAL_WINDOW_EXPIRED (окно прошло)",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "502", description = "UPSTREAM_ERROR: неожиданный ответ account-service",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "503", description = "ACCOUNT_SERVICE_UNAVAILABLE, RESOURCE_BUSY или CONCURRENT_MODIFICATION: повторите запрос",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @PostMapping("/{id}/reversal")
+    public ResponseEntity<TransferResponse> reverse(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        ReversalResult result = reversalService.reverse(id, CurrentUser.id(jwt));
+        HttpStatus status = result.performed() ? HttpStatus.CREATED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(TransferResponse.from(result.transfer()));
     }
 
     private static void requireValidKey(String key) {

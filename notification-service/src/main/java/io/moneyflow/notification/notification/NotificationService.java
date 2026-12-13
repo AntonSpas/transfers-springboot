@@ -2,6 +2,7 @@ package io.moneyflow.notification.notification;
 
 import io.moneyflow.events.TransferCompletedEvent;
 import io.moneyflow.events.TransferFailedEvent;
+import io.moneyflow.events.TransferReversedEvent;
 import io.moneyflow.notification.consumer.EventParseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,6 +75,26 @@ public class NotificationService {
         requireText(event.reason(), "reason");
         return create(event.eventId(), event.initiatorId(), NotificationType.TRANSFER_FAILED,
                 NotificationMessages.transferFailed(event.amount(), event.currency(), event.reason()));
+    }
+
+    /**
+     * Возврат перевода: уведомляется получатель исходного перевода ({@code toOwnerId}), у которого сумма списана
+     * обратно. Отправитель сам просил о возврате и узнаёт о нём из ответа API, поэтому второго уведомления нет
+     * (и схема V1 допускает одно уведомление на событие). Без {@code toOwnerId} получателя нет, уведомление не создаётся.
+     */
+    @Transactional
+    public Outcome handle(TransferReversedEvent event) {
+        require(event, "event");
+        if (event.toOwnerId() == null) {
+            log.info("Событие {} (возврат перевода {}) без toOwnerId: получателя нет, уведомление не создаётся",
+                    event.eventId(), event.transferId());
+            return Outcome.NO_RECIPIENT;
+        }
+        require(event.eventId(), "eventId");
+        require(event.amount(), "amount");
+        requireText(event.currency(), "currency");
+        return create(event.eventId(), event.toOwnerId(), NotificationType.TRANSFER_REVERSED,
+                NotificationMessages.transferReversed(event.amount(), event.currency()));
     }
 
     private Outcome create(UUID eventId, UUID userId, NotificationType type, String message) {

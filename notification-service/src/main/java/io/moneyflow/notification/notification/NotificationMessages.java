@@ -32,6 +32,14 @@ public final class NotificationMessages {
         return "Перевод " + amount.toPlainString() + " " + currency + " не выполнен: " + reasonText(reason);
     }
 
+    /** Получателю исходного перевода: «Перевод 100.50 EUR возвращён отправителю, сумма списана с вашего счёта». */
+    public static String transferReversed(BigDecimal amount, String currency) {
+        Objects.requireNonNull(amount, "amount");
+        Objects.requireNonNull(currency, "currency");
+        return "Перевод " + amount.toPlainString() + " " + currency
+                + " возвращён отправителю, сумма списана с вашего счёта";
+    }
+
     /** Известный код переводится на русский, остальные выводятся как есть. */
     private static String reasonText(String reason) {
         return INSUFFICIENT_FUNDS.equals(reason) ? "недостаточно средств" : reason;

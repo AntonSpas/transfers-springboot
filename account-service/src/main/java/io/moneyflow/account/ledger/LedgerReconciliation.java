@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import javax.sql.DataSource;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -22,17 +23,24 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 /**
  * Сверка ledger с материализованными данными. Только читает и сообщает; ничего не исправляет.
  * <p>
- * Три проверки, каждая одним SQL-запросом:
+ * Четыре проверки, каждая одним SQL-запросом:
  * <ol>
  *   <li>{@link Check#BALANCE}: {@code accounts.balance} каждого счёта равен Σ CREDIT − Σ DEBIT его записей;</li>
  *   <li>{@link Check#MISSING_ENTRY}: у каждой строки {@code account_transactions} есть запись ledger;</li>
- *   <li>{@link Check#UNBALANCED_JOURNAL}: каждый журнал непустой и сбалансирован в каждой валюте.</li>
+ *   <li>{@link Check#UNBALANCED_JOURNAL}: каждый журнал непустой и сбалансирован в каждой валюте;</li>
+ *   <li>{@link Check#REVERSAL}: каждый журнал {@code REVERSAL} отменяет журнал {@code TRANSFER} и содержит
+ *       ровно его обратные записи (те же счета, системный счёт, валюта, сумма и противоположное направление).</li>
  * </ol>
- * Все три запроса выполняются в одной транзакции {@code REPEATABLE READ, READ ONLY}: балансы и записи читаются
+ * Проверка возврата работает только по данным account-service: статус перевода ({@code COMPLETED} или
+ * {@code REVERSED}) живёт в transfer-service и здесь недоступен. Что возврат ссылается именно на выполненный
+ * перевод, обеспечивает transfer-service перед вызовом внутреннего API.
+ * <p>
+ * Все запросы выполняются в одной транзакции {@code REPEATABLE READ, READ ONLY}: балансы и записи читаются
  * из одного снимка, поэтому операция, которая завершилась во время сверки, не даёт ложного расхождения
  * (баланс и ledger меняются в одной транзакции и в снимок попадают вместе).
  * <p>
@@ -85,6 +93,36 @@ public class LedgerReconciliation {
                                 where e.journal_id = j.id
                                 group by e.currency
                                having sum(case e.direction when 'CREDIT' then e.amount else -e.amount end) <> 0)
+                 order by j.id
+                 limit ?
+                """),
+        REVERSAL("reversal", """
+                select j.id, count(*) over () as total
+                  from ledger_journals j
+                 where j.kind = 'REVERSAL'
+                   and (not exists (select 1
+                                      from ledger_journals o
+                                     where o.id = j.reverses_journal_id
+                                       and o.kind = 'TRANSFER')
+                        or exists (
+                            (select account_id, system_account, currency,
+                                    case direction when 'DEBIT' then 'CREDIT' else 'DEBIT' end, amount
+                               from ledger_entries
+                              where journal_id = j.reverses_journal_id
+                             except all
+                             select account_id, system_account, currency, direction, amount
+                               from ledger_entries
+                              where journal_id = j.id)
+                            union all
+                            (select account_id, system_account, currency, direction, amount
+                               from ledger_entries
+                              where journal_id = j.id
+                             except all
+                             select account_id, system_account, currency,
+                                    case direction when 'DEBIT' then 'CREDIT' else 'DEBIT' end, amount
+                               from ledger_entries
+                              where journal_id = j.reverses_journal_id)
+                        ))
                  order by j.id
                  limit ?
                 """);
@@ -173,13 +211,14 @@ public class LedgerReconciliation {
         lastSuccess.set(clock.millis() / 1000.0);
         successRuns.increment();
         if (result.total() > 0) {
-            log.error("Ledger reconciliation found {} mismatches: balance={}, missingEntry={}, unbalancedJournal={}; "
-                            + "first accounts={}, transactions={}, journals={}",
-                    result.total(),
-                    result.of(Check.BALANCE).count(), result.of(Check.MISSING_ENTRY).count(),
-                    result.of(Check.UNBALANCED_JOURNAL).count(),
-                    result.of(Check.BALANCE).sample(), result.of(Check.MISSING_ENTRY).sample(),
-                    result.of(Check.UNBALANCED_JOURNAL).sample());
+            String counts = Arrays.stream(Check.values())
+                    .map(check -> check.tag + "=" + result.of(check).count())
+                    .collect(Collectors.joining(", "));
+            String samples = Arrays.stream(Check.values())
+                    .map(check -> check.tag + " " + result.of(check).sample())
+                    .collect(Collectors.joining(", "));
+            log.error("Ledger reconciliation found {} mismatches: {}; first ids: {}",
+                    result.total(), counts, samples);
         } else {
             log.debug("Ledger reconciliation: no mismatches");
         }
