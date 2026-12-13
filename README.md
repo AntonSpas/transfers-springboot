@@ -130,6 +130,9 @@ curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $TOKEN" -H 'Co
 в запросе есть `initiatorId`, и счёт списания должен принадлежать ему (иначе 403).
 Доступ только с заголовком `X-Internal-Token`, значение берётся из переменной `INTERNAL_API_TOKEN`
 (по умолчанию для разработки `internal_dev_token`; в любом общем окружении задайте своё, при пустом значении приложение не стартует).
+Возврат перевода (вызывает transfer-service): `POST /internal/transfers/{transferId}/reversal` с телом `{initiatorId}` и тем же заголовком `X-Internal-Token`. Ответы: 201 (выполнен), 200 (повтор: прежний результат), 403 (инициатор не владелец счёта списания), 404 `TRANSFER_NOT_FOUND`, 409 `REVERSAL_INSUFFICIENT_FUNDS` или `REVERSAL_WINDOW_EXPIRED`.
+
+Комиссия перевода и окно возврата: `TRANSFER_FEE_PERCENT` (процент от суммы, по умолчанию 0: комиссия выключена; платит отправитель сверху) и `REVERSAL_WINDOW` (по умолчанию 24h). Минимум комиссии по валютам задаётся в `application.yml` (`app.fees.transfer.minimum`) или переменной `APP_FEES_TRANSFER_MINIMUM_<ВАЛЮТА>` при запуске вне Compose; округление `HALF_UP` до знаков валюты.
 
 Поведение, на которое можно опираться клиенту:
 - ошибки приходят в едином формате `ApiError { timestamp, status, code, message, violations[] }`;
@@ -155,8 +158,9 @@ curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $TOKEN" -H 'Co
 |---|---|
 | `POST /transfers` `{fromAccountId, toAccountId, amount, currency}` + заголовок `Idempotency-Key` | создать перевод; ключ обязателен, до 100 символов |
 | `GET /transfers/{id}` | перевод (только инициатору) |
+| `POST /transfers/{id}/reversal` | вернуть свой перевод целиком, один раз ([ниже](#возврат-перевода)) |
 
-Ответ: `{ id, fromAccountId, toAccountId, amount, fee, currency, status, failureReason, createdAt, updatedAt }`, `status` это `PENDING`, `COMPLETED` или `FAILED`. `amount` получает получатель, `fee` отправитель платит сверх суммы (со счёта списывается `amount + fee`); до завершения, при отказе и у переводов без комиссии `fee` равен 0.
+Ответ: `{ id, fromAccountId, toAccountId, amount, fee, currency, status, failureReason, createdAt, updatedAt, reversedAt }`, `status` это `PENDING`, `COMPLETED`, `FAILED` или `REVERSED`; `reversedAt` заполнен только у `REVERSED`. `amount` получает получатель, `fee` отправитель платит сверх суммы (со счёта списывается `amount + fee`); до завершения, при отказе и у переводов без комиссии `fee` равен 0.
 
 Ответы `POST /transfers`:
 
@@ -176,6 +180,12 @@ curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $TOKEN" -H 'Co
 Правило для клиента то же, что в account-service: 202 и 503 значат «повторите с тем же `Idempotency-Key`».
 
 Как устроена обработка: перевод вставляется в `PENDING` короткой транзакцией, вызов account-service идёт **вне транзакции** (таймаут соединения 2 с, чтения 8 с, до трёх попыток с тем же `transferId`), затем короткая транзакция ставит `COMPLETED` или `FAILED`, и только из `PENDING`. Если account-service недоступен, перевод остаётся `PENDING`, и раз в `interval` фоновая задача (`@Scheduled`, `FOR UPDATE SKIP LOCKED`) дообрабатывает переводы, у которых с последней попытки (или с создания) прошло `min-age`; первыми те, чья попытка давнее. account-service идемпотентен по `transferId`, поэтому повторы не двигают деньги дважды. Таймаут чтения 8 с больше `lock_timeout` account-service (5 с); при зависшем account-service `POST` может отвечать дольше 24 с.
+
+### Возврат перевода
+
+`POST /transfers/{id}/reversal` (JWT, тела нет). Условия: перевод свой (владелец счёта списания, чужой — 403), статус `COMPLETED` (иначе 409 `TRANSFER_NOT_REVERSIBLE`) и окно `app.reversal.window` (переменная `REVERSAL_WINDOW`, по умолчанию 24 часа от проводки списания, позже — 409 `REVERSAL_WINDOW_EXPIRED`). Получатель возвращает `amount`, отправитель получает `amount + fee`. Если у получателя уже нет этой суммы: 409 `REVERSAL_INSUFFICIENT_FUNDS`, деньги не двигаются, перевод остаётся `COMPLETED`. Ответы: 201 (возвращён сейчас, `REVERSED`, заполнен `reversedAt`), 200 (уже был возвращён: тот же результат), 404 `TRANSFER_NOT_FOUND`, 502 `UPSTREAM_ERROR`, 503 (`ACCOUNT_SERVICE_UNAVAILABLE`, `RESOURCE_BUSY`, `CONCURRENT_MODIFICATION`: повторите запрос).
+
+Как устроено: transfer-service вызывает внутреннее API account-service вне транзакции, затем короткой транзакцией ставит `REVERSED` и пишет событие `TransferReversed` в outbox. Если сервис упал между этими шагами, деньги уже возвращены, а статус остаётся `COMPLETED`; повторный запрос не двигает деньги второй раз. Отказ в возврате (нет денег у получателя, окно прошло) нигде не сохраняется. Выкатывайте сначала notification-service, потом transfer-service: старый потребитель отправит событие `TransferReversed` в DLT.
 
 ### Предел добивания `PENDING`
 
@@ -276,6 +286,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 Читает события переводов из топика `transfers.events.v1` и создаёт уведомления, затем «отправляет» их через заменяемый канал. Публичного API у сервиса нет: только `/actuator/health`, `/actuator/prometheus` и внутреннее `/internal/**`, порт 8083.
 
 - **Кому и что.** `TransferCompleted`: владельцу счёта зачисления (`toOwnerId`): «Вам поступил перевод {amount} {currency}»; если `toOwnerId` нет (событие старого формата), уведомления нет. `TransferFailed`: инициатору перевода: «Перевод {amount} {currency} не выполнен: {причина}». Отправителю об успешном переводе уведомление не приходит.
+- **Возврат.** `TransferReversed`: получателю исходного перевода (`toOwnerId`), у которого сумма списана, тип `TRANSFER_REVERSED`; без `toOwnerId` уведомления нет. Выкатывайте notification-service раньше transfer-service: старый потребитель отправит неизвестный тип в DLT.
 - **Дубли.** На одно событие ровно одно уведомление: `UNIQUE (source_event_id)` и `INSERT ... ON CONFLICT DO NOTHING`. Повторная доставка того же `eventId` ничего не меняет.
 - **Ошибки.** Битое или неизвестное сообщение (нет заголовка `event-type`, невалидный JSON, нет обязательных полей) сразу уходит в `transfers.events.v1.DLT`. Остальные ошибки (например, недоступна БД) повторяются: 10 повторов с паузами 1, 2, 4, 8, 16 с и пять по 30 с (всего 181 с плюс время попыток), затем сообщение тоже уходит в DLT. Пока идут повторы, партиция стоит: так сохраняется порядок событий одного перевода.
 - **Отправка.** Dispatcher раз в секунду захватывает до 100 уведомлений (`NEW`, срок которых наступил, и `SENDING` с истёкшей арендой), ставит им `SENDING` на `lease` (2 мин), вызывает `NotificationChannel` вне транзакции и записывает итог каждого: `SENT` (и `sent_at`) либо повтор. Канал по умолчанию пишет строку в лог. Доставка at-least-once: после падения посреди отправки уведомление может уйти повторно.
@@ -355,10 +366,12 @@ curl -i -X POST localhost:8083/internal/notifications/$ID/retry -H 'X-Internal-T
 
 ## events-contract
 
-Модуль без зависимостей и логики: записи событий (`TransferCompletedEvent`, `TransferFailedEvent`),
+Модуль без зависимостей и логики: записи событий (`TransferCompletedEvent`, `TransferFailedEvent`, `TransferReversedEvent`),
 имена топиков (`Topics`) и типы событий (`EventTypes`). Его подключают сервис-отправитель и сервис-получатель,
 поэтому они всегда одинаково понимают формат сообщения.
 `TransferCompletedEvent` содержит необязательное поле `toOwnerId` (владелец счёта получателя, чтобы его можно было уведомить); `TransferFailedEvent` владельцев не содержит, потому что account-service при отказе их не возвращает. Уведомление об отказе получает инициатор (`initiatorId`).
+
+`TransferReversedEvent` (возврат перевода): `eventId, transferId, initiatorId, fromAccountId, toAccountId, amount, fee, currency, occurredAt` и необязательный `toOwnerId`; топик тот же, `event-type: TransferReversed`.
 
 Правила развития контракта:
 - добавлять только необязательные поля, существующие не переименовывать и не удалять;
@@ -385,6 +398,8 @@ docker compose --profile apps --profile monitoring up -d --build
 ### Что на дашборде
 
 Запросы в секунду, доля 5xx, p95 и p99 по сервисам; пул Hikari (занятые соединения и ожидающие потоки); память JVM и паузы GC; очередь `outbox_pending`, запаркованные и удалённые события, зависшие `PENDING`; итоги отправки уведомлений, DLT и отставание потребителя Kafka; сверка ledger (расхождения, время с последнего успеха, длительность проверок); кэш баланса (доля попаданий, ошибки Redis, чтения и записи по итогу).
+
+Ряд «Комиссии и возвраты (account-service)»: комиссии и возвраты за 5 минут (`ledger_fees_total`, `ledger_reversals_total`).
 
 Панели задержек и долей строятся по недавним запросам: без трафика они пустые. После единичного перевода на графике появляется лишь короткий отрезок.
 
@@ -455,24 +470,25 @@ docker compose run --rm k6 run -o experimental-prometheus-rw transfers.js
 ### Двойная запись (ledger, account-service, V4)
 
 Каждое пополнение и перевод пишут журнал с записями `DEBIT`/`CREDIT` в той же транзакции, что и изменение баланса:
-пополнение — DEBIT системного `EXTERNAL_FUNDING` и CREDIT счёта клиента, перевод — DEBIT отправителя и CREDIT получателя.
+пополнение — DEBIT системного `EXTERNAL_FUNDING` и CREDIT счёта клиента, перевод — DEBIT отправителя на `amount + fee`, CREDIT получателя на `amount` и, если комиссия больше нуля, CREDIT системного `FEES` на `fee` (миграция V5); возврат — отдельный журнал `REVERSAL` (V6) с точно обратными записями журнала исходного перевода, ссылка `reverses_journal_id` уникальна.
 Баланс клиента равен Σ CREDIT − Σ DEBIT по его записям; `accounts.balance` остаётся материализованным значением, API не менялось.
 База сама проверяет при commit, что в каждом журнале сумма DEBIT равна сумме CREDIT в каждой валюте, что валюта записи совпадает с валютой счёта и что таблицы только дополняются.
 Миграция V4 переносит уже существующие проводки; если находит неполный перевод, она останавливается с ошибкой, и такие данные нужно разобрать вручную.
 
 ### Сверка ledger
 
-Раз в 5 минут (`app.ledger.reconciliation.interval`; первый проход через интервал после старта) account-service сверяет ledger с материализованными данными. Сверка только читает и ничего не исправляет. Проверок три, каждая одним SQL-запросом, все в одном снимке (`REPEATABLE READ`, только чтение):
+Раз в 5 минут (`app.ledger.reconciliation.interval`; первый проход через интервал после старта) account-service сверяет ledger с материализованными данными. Сверка только читает и ничего не исправляет. Проверок четыре, каждая одним SQL-запросом, все в одном снимке (`REPEATABLE READ`, только чтение):
 
 | Проверка (`check`) | Что считается расхождением |
 |---|---|
 | `balance` | `accounts.balance` не равен Σ CREDIT − Σ DEBIT записей этого счёта |
 | `missing_entry` | у строки `account_transactions` нет записи ledger |
 | `unbalanced_journal` | журнал без записей или с разной суммой DEBIT и CREDIT в какой-либо валюте |
+| `reversal` | журнал `REVERSAL` не ссылается на журнал `TRANSFER` или его записи не точно обратны записям исходного журнала |
 
-Метрики: `ledger_reconciliation_mismatches{check}`, `ledger_reconciliation_last_success_seconds`, `ledger_reconciliation_runs_total{result}`, `ledger_reconciliation_duration_seconds_*{check}`. Проверить: `curl -s localhost:8081/actuator/prometheus | grep ledger_reconciliation`.
+Метрики: `ledger_reconciliation_mismatches{check}`, `ledger_reconciliation_last_success_seconds`, `ledger_reconciliation_runs_total{result}`, `ledger_reconciliation_duration_seconds_*{check}`. Проверить: `curl -s localhost:8081/actuator/prometheus | grep ledger_reconciliation`. Счётчики `ledger_fees_total` (переводы с комиссией больше нуля) и `ledger_reversals_total` (возвраты) растут после коммита: откат и повтор не считаются. Проверка `reversal` смотрит только account_db: статус перевода (`COMPLETED` или `REVERSED`) живёт в transfer_db, сверка его не сравнивает.
 
-При расхождении в логе account-service появляется ERROR `Ledger reconciliation found ... mismatches` с числом расхождений по проверкам и первыми пятью идентификаторами (счета, проводки, журналы); остатков и идентификаторов пользователей там нет. Пока расхождение не устранено, строка повторяется каждый проход. Дальше разбирать вручную: для `balance` сравнить баланс счёта с суммой его записей, для `missing_entry` найти операцию по идентификатору проводки в `account_transactions` и `audit_log`, для `unbalanced_journal` посмотреть записи журнала в `ledger_entries`. Исправление (в том числе корректирующий журнал) обсуждается отдельно и автоматически не делается.
+При расхождении в логе account-service появляется ERROR `Ledger reconciliation found ... mismatches` с числом расхождений по проверкам и первыми пятью идентификаторами (счета, проводки, журналы); остатков и идентификаторов пользователей там нет. Пока расхождение не устранено, строка повторяется каждый проход. Дальше разбирать вручную: для `balance` сравнить баланс счёта с суммой его записей, для `missing_entry` найти операцию по идентификатору проводки в `account_transactions` и `audit_log`, для `unbalanced_journal` посмотреть записи журнала в `ledger_entries`, для `reversal` сравнить записи журнала возврата с записями журнала исходного перевода (`reverses_journal_id`). Исправление (в том числе корректирующий журнал) обсуждается отдельно и автоматически не делается.
 
 Выключить расписание: `LEDGER_RECONCILIATION_ENABLED=false` (метрики остаются, алерт `LedgerReconciliationStale` сработает через 20 минут).
 
@@ -498,12 +514,11 @@ docker compose run --rm k6 run -o experimental-prometheus-rw transfers.js
 - [x] Нагрузочный тест: сценарии k6 и базовый замер (решения 78–80)
 - [x] Кэш баланса в Redis (решения 92–96): код, тесты, метрики и панели, `mvn verify` зелёный; замер чтения ≈ +53% запросов/с на `balance`, на записи (`transfers`) разницы за пределами шума нет (решение 97)
 - [ ] Сбой потребителя notification-service (2026-12-03, 2026-12-05): причина — ошибка Kafka 4.1.1 (KAFKA-19888), образ заменён на 4.1.2, добавлен алерт на неубывающее отставание (решения 98–99); что на 4.1.2 сбой не повторяется под нагрузкой, не проверено
+- [x] Комиссии и возврат перевода (решения 100–107): комиссия отправителя сверху, возврат целиком в ledger и в transfer-service (`REVERSED`), событие и уведомление, проверка сверки `reversal`, счётчики и панели; `mvn verify` зелёный, замер записи без цены за пределами шума (`docs/load-testing.md`, решение 106)
 
 Возможные дальнейшие улучшения:
 
 - Лимиты переводов на пользователя в transfer-service на Redis (счётчики, rate limiting; решение 29, которое придётся обновить). Правила (что считается, окно, поведение при недоступном Redis) описать до начала; Redis уже используется кэшем баланса, политику вытеснения пересмотреть с учётом обоих потребителей.
-- Возврат перевода (`POST /transfers/{id}/reversal`): компенсирующие проводки в ledger, новый статус и событие.
-- Комиссии: отдельная проводка на системный счёт комиссий в ledger.
 - Выписка за период с фильтрами и описание операции; поиск по описанию средствами Postgres (`tsvector`, GIN).
 - Конвертация валют: котировка со сроком жизни, курсы из таблицы, позиции банка в ledger, баланс журнала по каждой валюте.
 - Холд и подтверждение (резервирование суммы, затем capture или release).
