@@ -172,6 +172,9 @@ services:
       DISPATCH_ENABLED: ${DISPATCH_ENABLED:-true}
       # Секрет для /internal/** (заголовок X-Internal-Token): ручная повторная отправка уведомлений. Пустое значение останавливает старт.
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-internal_dev_token}
+      # Отдельный секрет только для чтения: GET /internal/diagnostics/** (заголовок X-Diagnostics-Token).
+      # Пустое значение или совпадение с INTERNAL_API_TOKEN останавливает старт.
+      DIAGNOSTICS_API_TOKEN: ${DIAGNOSTICS_API_TOKEN:-diagnostics_dev_token}
 
   prometheus:
     image: prom/prometheus:v3.13.5

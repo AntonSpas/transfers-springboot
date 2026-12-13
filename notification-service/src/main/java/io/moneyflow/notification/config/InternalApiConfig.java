@@ -9,11 +9,11 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Clock;
 
 /**
- * Защита /internal/**: фильтр с общим секретом регистрируется только на эти пути, поэтому /actuator/** он не
+ * Защита /internal/**: фильтр с секретами регистрируется только на эти пути, поэтому /actuator/** он не
  * затрагивает. Пути сопоставляет контейнер сервлетов по уже декодированному и нормализованному адресу.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(InternalApiProperties.class)
+@EnableConfigurationProperties({InternalApiProperties.class, DiagnosticsProperties.class})
 public class InternalApiConfig {
 
     /** По правилам сервлетов шаблон {@code /internal/*} покрывает и все вложенные пути, и сам {@code /internal}. */
@@ -21,9 +21,14 @@ public class InternalApiConfig {
 
     @Bean
     FilterRegistrationBean<InternalApiTokenFilter> internalApiTokenFilter(InternalApiProperties properties,
+                                                                          DiagnosticsProperties diagnostics,
                                                                           ObjectMapper objectMapper, Clock clock) {
+        // одинаковые секреты свели бы разделение на нет: токен диагностики смог бы запускать повторную отправку
+        if (diagnostics.apiToken().equals(properties.apiToken())) {
+            throw new IllegalStateException("DIAGNOSTICS_API_TOKEN не должен совпадать с INTERNAL_API_TOKEN");
+        }
         FilterRegistrationBean<InternalApiTokenFilter> registration = new FilterRegistrationBean<>(
-                new InternalApiTokenFilter(properties.apiToken(), objectMapper, clock));
+                new InternalApiTokenFilter(properties.apiToken(), diagnostics.apiToken(), objectMapper, clock));
         registration.addUrlPatterns(URL_PATTERN);
         return registration;
     }

@@ -17,7 +17,9 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 
 /**
- * Пропускает запрос дальше, только если заголовок X-Internal-Token совпадает с секретом; иначе отвечает 401.
+ * Пропускает запрос дальше, только если заголовок с секретом совпадает; иначе отвечает 401. Для GET под
+ * {@code /internal/diagnostics/} это X-Diagnostics-Token, для всего остального X-Internal-Token: токен диагностики
+ * не принимается ни для какого не-GET запроса, а внутренний токен не открывает диагностику.
  * Ответ одинаков для отсутствующего и неверного токена и для несуществующего пути. На какие пути действует
  * фильтр, определяет его регистрация ({@link InternalApiConfig}); Spring Security в сервисе нет.
  *
@@ -28,13 +30,19 @@ import java.time.Clock;
 public class InternalApiTokenFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-Internal-Token";
+    public static final String DIAGNOSTICS_HEADER = "X-Diagnostics-Token";
 
-    private final byte[] expectedDigest;
+    private static final String DIAGNOSTICS_PREFIX = "/internal/diagnostics/";
+
+    private final byte[] internalDigest;
+    private final byte[] diagnosticsDigest;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    public InternalApiTokenFilter(String expectedToken, ObjectMapper objectMapper, Clock clock) {
-        this.expectedDigest = sha256(expectedToken);
+    public InternalApiTokenFilter(String internalToken, String diagnosticsToken, ObjectMapper objectMapper,
+                                  Clock clock) {
+        this.internalDigest = sha256(internalToken);
+        this.diagnosticsDigest = sha256(diagnosticsToken);
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -42,12 +50,28 @@ public class InternalApiTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String provided = request.getHeader(HEADER);
-        if (provided == null || !MessageDigest.isEqual(expectedDigest, sha256(provided))) {
+        boolean diagnostics = isDiagnosticsRead(request);
+        String provided = request.getHeader(diagnostics ? DIAGNOSTICS_HEADER : HEADER);
+        byte[] expected = diagnostics ? diagnosticsDigest : internalDigest;
+        if (provided == null || !MessageDigest.isEqual(expected, sha256(provided))) {
             reject(response);
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    /**
+     * Путь берётся из servletPath и pathInfo: их контейнер уже декодировал и нормализовал (без {@code ..} и
+     * параметров после {@code ;}). По requestURI путь {@code /internal/diagnostics/../notifications} сошёл бы за
+     * диагностику.
+     */
+    private static boolean isDiagnosticsRead(HttpServletRequest request) {
+        if (!"GET".equals(request.getMethod())) {
+            return false;
+        }
+        String pathInfo = request.getPathInfo();
+        String path = pathInfo == null ? request.getServletPath() : request.getServletPath() + pathInfo;
+        return path.startsWith(DIAGNOSTICS_PREFIX);
     }
 
     private void reject(HttpServletResponse response) throws IOException {
