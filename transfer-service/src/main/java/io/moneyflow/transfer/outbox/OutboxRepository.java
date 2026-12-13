@@ -13,6 +13,9 @@ import java.util.UUID;
 
 public interface OutboxRepository extends JpaRepository<OutboxEvent, UUID> {
 
+    /** События одного перевода в порядке создания, без блокировок: для диагностики (индекс {@code idx_outbox_aggregate}). */
+    List<OutboxEvent> findByAggregateIdOrderByCreatedAtAscIdAsc(UUID aggregateId);
+
     /**
      * Неотправленные и незапаркованные события, самые старые первыми, не больше {@code limit}. {@code FOR UPDATE SKIP LOCKED}:
      * строки, которые прямо сейчас отправляет другой экземпляр сервиса, пропускаются, а не ожидаются, поэтому

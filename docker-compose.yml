@@ -132,6 +132,9 @@ services:
       ACCOUNT_SERVICE_URL: http://account-service:8080
       # Тот же общий секрет, что у account-service: передаётся в заголовке X-Internal-Token при вызовах /internal/transfers. Пустое значение останавливает старт.
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-internal_dev_token}
+      # Отдельный секрет только для чтения: GET /internal/diagnostics/** (заголовок X-Diagnostics-Token).
+      # Пустое значение или совпадение с INTERNAL_API_TOKEN останавливает старт.
+      DIAGNOSTICS_API_TOKEN: ${DIAGNOSTICS_API_TOKEN:-diagnostics_dev_token}
       # Только ОТКРЫТЫЙ ключ (создаёт scripts/gen-keys.sh): по нему сервис проверяет подпись токенов, выпускать токены он не может.
       # Путь внутри контейнера, хостовый JWT_PUBLIC_KEY_PATH из .env сюда не попадает.
       JWT_PUBLIC_KEY_PATH: /keys/public.pem
