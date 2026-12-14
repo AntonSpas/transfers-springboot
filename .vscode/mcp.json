@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "payment-assistant": {
+      "type": "http",
+      "url": "http://localhost:8084/mcp"
+    }
+  }
+}
