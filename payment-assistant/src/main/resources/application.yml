@@ -13,8 +13,34 @@ spring:
   threads:
     virtual:
       enabled: true
-  # MCP-сервер: Streamable HTTP на /mcp, инструменты только читают
+  mvc:
+    problemdetails:
+      enabled: true
+  # Ollama идёт через RestClient из Boot. Из-за WebClient в стартере Boot выбрал бы Reactor Netty, поэтому клиент
+  # задан явно. Диагностические клиенты эти настройки не используют: у них свои таймауты (app.services).
+  http:
+    clients:
+      imperative:
+        factory: jdk
+      connect-timeout: 5s
+      read-timeout: ${app.diagnosis.timeout}
   ai:
+    model:
+      chat: ollama
+      embedding: none
+    # Повторов запроса к модели нет: по умолчанию их 10 с растущей паузой, это дольше общего таймаута разбора
+    retry:
+      max-attempts: 0
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${OLLAMA_MODEL:qwen3.5:9b}
+        # 8192 хватает на промпт, данные и ответ. С 16384 qwen3.5:9b не помещается целиком в 8 ГБ видеопамяти
+        num-ctx: 8192
+        temperature: 0
+        # «Размышления» модели выключены: с ними разбор на 8 ГБ видеопамяти не укладывался в таймаут
+        think: "false"
+    # MCP-сервер: Streamable HTTP на /mcp, инструменты только читают
     mcp:
       server:
         name: payment-assistant
@@ -29,6 +55,8 @@ app:
   diagnosis:
     # Сколько вызовов инструментов модель может сделать за одну попытку разбора. Следующий вызов обрывает попытку.
     max-tool-calls: 6
+    # Весь разбор: перевод, вызовы модели и инструментов
+    timeout: ${DIAGNOSIS_TIMEOUT:600s}
   # Секрет диагностики трёх сервисов (заголовок X-Diagnostics-Token). Пустое значение останавливает старт.
   diagnostics:
     api-token: ${DIAGNOSTICS_API_TOKEN:diagnostics_dev_token}
