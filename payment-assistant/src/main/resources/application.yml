@@ -55,8 +55,8 @@ app:
   diagnosis:
     # Сколько вызовов инструментов модель может сделать за одну попытку разбора. Следующий вызов обрывает попытку.
     max-tool-calls: 6
-    # Весь разбор: перевод, вызовы модели и инструментов
-    timeout: ${DIAGNOSIS_TIMEOUT:600s}
+    # Весь разбор: перевод, вызовы модели и инструментов, обе попытки
+    timeout: ${DIAGNOSIS_TIMEOUT:180s}
   # Секрет диагностики трёх сервисов (заголовок X-Diagnostics-Token). Пустое значение останавливает старт.
   diagnostics:
     api-token: ${DIAGNOSTICS_API_TOKEN:diagnostics_dev_token}
@@ -72,4 +72,4 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics

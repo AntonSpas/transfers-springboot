@@ -15,5 +15,7 @@ public enum DiagnosisCode {
     NOTIFICATION_FAILED,
     NOTIFICATION_NOT_SENT,
     TRANSFER_FAILED,
-    OK
+    OK,
+    /** Не из таблицы кодов и модели не предлагается: её ответ дважды не прошёл проверку. */
+    UNVERIFIED
 }

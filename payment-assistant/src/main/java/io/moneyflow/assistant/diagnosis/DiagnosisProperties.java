@@ -10,7 +10,7 @@ import java.time.Duration;
  * @param timeout      сколько длится весь разбор, от запроса перевода до ответа модели
  */
 @ConfigurationProperties("app.diagnosis")
-public record DiagnosisProperties(@DefaultValue("6") int maxToolCalls, @DefaultValue("600s") Duration timeout) {
+public record DiagnosisProperties(@DefaultValue("6") int maxToolCalls, @DefaultValue("180s") Duration timeout) {
 
     public DiagnosisProperties {
         if (maxToolCalls < 1) {

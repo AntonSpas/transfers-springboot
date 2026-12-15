@@ -8,6 +8,8 @@ import io.moneyflow.assistant.client.NotificationDiagnostics;
 import io.moneyflow.assistant.client.NotificationDiagnosticsClient;
 import io.moneyflow.assistant.client.TransferDiagnostics;
 import io.moneyflow.assistant.client.TransferDiagnosticsClient;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -19,6 +21,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -34,6 +37,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Queue;
 import java.util.UUID;
@@ -79,6 +83,8 @@ class DiagnosisWorkflowTest {
 
     @Value("${local.server.port}")
     private int port;
+    @Autowired
+    private MeterRegistry meters;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -127,6 +133,7 @@ class DiagnosisWorkflowTest {
 
     @Test
     void modelGetsPromptTransferAndTwoTools() throws Exception {
+        script.add(toolCalls(ledgerCall(), notificationsCall()));
         script.add(text(ANSWER));
 
         diagnose(TRANSFER.toString());
@@ -135,9 +142,10 @@ class DiagnosisWorkflowTest {
         Message system = prompt.getInstructions().get(0);
         Message user = prompt.getInstructions().get(1);
         assertThat(system.getMessageType()).isEqualTo(MessageType.SYSTEM);
-        for (DiagnosisCode code : DiagnosisCode.values()) {
+        for (DiagnosisCode code : EnumSet.complementOf(EnumSet.of(DiagnosisCode.UNVERIFIED))) {
             assertThat(system.getText()).contains(code.name());
         }
+        assertThat(system.getText()).doesNotContain(DiagnosisCode.UNVERIFIED.name());
         assertThat(user.getMessageType()).isEqualTo(MessageType.USER);
         // Текст из данных доходит как есть: это данные внутри сообщения, а не шаблон
         assertThat(user.getText()).contains(TRANSFER.toString(), EVENT.toString(),
@@ -171,13 +179,84 @@ class DiagnosisWorkflowTest {
     }
 
     @Test
-    void unreadableAnswerIsBadGateway() throws Exception {
+    void unreadableAnswerTwiceIsUnverified() throws Exception {
         for (String bad : List.of("Всё в порядке", "{\"code\":\"FINE\",\"explanation\":\"\",\"evidence\":[]}",
                 "{\"explanation\":\"без кода\"}", "")) {
             script.add(text(bad));
+            script.add(text(bad));
 
-            expectProblem(diagnose(TRANSFER.toString()), 502, "MODEL_RESPONSE_INVALID");
+            expectUnverified(diagnose(TRANSFER.toString()));
         }
+    }
+
+    @Test
+    void secondAttemptCanSucceed() throws Exception {
+        script.add(toolCalls(ledgerCall(), notificationsCall()));
+        script.add(text(ANSWER.replace("COMPLETED", "FAILED")));
+        script.add(text(ANSWER));
+
+        HttpResponse<String> response = diagnose(TRANSFER.toString());
+
+        assertThat(json.readTree(response.body()).get("code").asString()).isEqualTo("OK");
+        assertThat(prompts).hasSize(3);
+        List<Message> retry = prompts.get(2).getInstructions();
+        assertThat(retry).extracting(Message::getMessageType).containsExactly(
+                MessageType.SYSTEM, MessageType.USER, MessageType.ASSISTANT, MessageType.USER);
+        assertThat(retry.get(2).getText()).contains("FAILED");
+        // Замечание и уже полученные данные: без них модели неоткуда взять id
+        assertThat(retry.get(3).getText()).contains("не совпадает с данными", "get_ledger_entries: ",
+                "get_notifications(" + EVENT + ")", NOTIFICATION.toString());
+    }
+
+    @Test
+    void inventedEvidenceTwiceHidesModelExplanation() throws Exception {
+        String invented = ANSWER.replace(NOTIFICATION.toString(), UUID.randomUUID().toString());
+        script.add(toolCalls(ledgerCall(), notificationsCall()));
+        script.add(text(invented));
+        script.add(text(invented));
+
+        HttpResponse<String> response = diagnose(TRANSFER.toString());
+
+        expectUnverified(response);
+        assertThat(response.body()).doesNotContain("уведомление отправлено");
+    }
+
+    @Test
+    void answerWithoutRequestingSourcesIsRejected() throws Exception {
+        script.add(text(ANSWER));
+        script.add(text(ANSWER));
+
+        expectUnverified(diagnose(TRANSFER.toString()));
+
+        assertThat(prompts.get(1).getInstructions().getLast().getText())
+                .contains("get_ledger_entries", "Уведомление не запрошено");
+        verifyNoInteractions(ledger, notifications);
+    }
+
+    @Test
+    void outcomeAndToolCallsAreMeasured() throws Exception {
+        long before = finished("OK");
+        double callsBefore = meters.summary(DiagnosisMetrics.TOOL_CALLS).totalAmount();
+        script.add(toolCalls(ledgerCall(), notificationsCall()));
+        script.add(text(ANSWER));
+
+        diagnose(TRANSFER.toString());
+
+        assertThat(finished("OK")).isEqualTo(before + 1);
+        assertThat(meters.summary(DiagnosisMetrics.TOOL_CALLS).totalAmount()).isEqualTo(callsBefore + 2);
+    }
+
+    private long finished(String outcome) {
+        Timer timer = meters.find(DiagnosisMetrics.DURATION).tag("outcome", outcome).timer();
+        return timer == null ? 0 : timer.count();
+    }
+
+    private void expectUnverified(HttpResponse<String> response) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode body = json.readTree(response.body());
+        assertThat(body.get("code").asString()).isEqualTo("UNVERIFIED");
+        assertThat(body.get("explanation").asString()).startsWith("Ответ модели не прошёл проверку");
+        assertThat(body.get("evidence").isEmpty()).isTrue();
     }
 
     @Test
@@ -192,10 +271,10 @@ class DiagnosisWorkflowTest {
             script.add(toolCalls(ledgerCall()));
         }
 
-        expectProblem(diagnose(TRANSFER.toString()), 502, "TOOL_CALL_LIMIT");
+        expectUnverified(diagnose(TRANSFER.toString()));
 
-        // Три вызова выполнены, четвёртый обрывает цикл
-        assertThat(prompts).hasSize(4);
+        // В каждой из двух попыток три вызова выполнены, четвёртый обрывает цикл
+        assertThat(prompts).hasSize(8);
     }
 
     @Test
@@ -207,6 +286,7 @@ class DiagnosisWorkflowTest {
                 Thread.sleep(Duration.ofSeconds(30));
             } catch (InterruptedException e) {
                 interrupted.countDown();
+                Thread.currentThread().interrupt();
             }
             return text(ANSWER);
         }).when(model).call(any(Prompt.class));
