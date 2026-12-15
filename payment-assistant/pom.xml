@@ -25,6 +25,8 @@
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <spring-ai.version>2.1.0</spring-ai.version>
+        <!-- Evals ходят в настоящую модель и в CI не нужны; включаются профилем eval -->
+        <excludedGroups>eval</excludedGroups>
     </properties>
 
     <dependencyManagement>
@@ -95,4 +97,14 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>eval</id>
+            <properties>
+                <groups>eval</groups>
+                <excludedGroups>none</excludedGroups>
+            </properties>
+        </profile>
+    </profiles>
 </project>
