@@ -1,0 +1,27 @@
+{
+  "id": "00000012-0000-4000-8000-000000000001",
+  "status": "FAILED",
+  "failureReason": "INSUFFICIENT_FUNDS",
+  "amount": "10.0000",
+  "fee": "0.0000",
+  "currency": "USD",
+  "fromAccountId": "00000012-0000-4000-8000-000000000005",
+  "toAccountId": "00000012-0000-4000-8000-000000000006",
+  "createdAt": "2026-12-01T10:00:00Z",
+  "updatedAt": "2026-12-01T10:00:00Z",
+  "reversedAt": null,
+  "retryAttempts": 0,
+  "lastAttemptAt": null,
+  "retryExhaustedAt": null,
+  "events": [
+    {
+      "id": "00000012-0000-4000-8000-000000000002",
+      "type": "TransferFailed",
+      "createdAt": "2026-12-01T10:00:00Z",
+      "publishedAt": null,
+      "attempts": 10,
+      "parkedAt": "2026-12-01T12:00:00Z",
+      "lastError": "Сообщение не принято брокером"
+    }
+  ]
+}

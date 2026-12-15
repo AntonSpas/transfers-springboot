@@ -17,8 +17,11 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Проверка ответа модели по данным разбора. Код диагноза заново не вычисляется: проверяется, что доказательства
- * есть в данных, нужные источники запрошены, а там, где код утверждает отсутствие записи, её действительно нет.
+ * Проверка ответа модели по данным разбора. Проверяется, что доказательства есть в данных, нужные источники
+ * запрошены, а код не противоречит данным: статусу перевода, журналам, событию итогового статуса и статусу
+ * уведомления. Для пунктов 1-6 таблицы, которые целиком определяются статусом и журналами, подходящий код
+ * известен точно, и другой отклоняется. Пункты 7-14 не вычисляются заново: проверяются только необходимые
+ * условия кода (например, EVENT_PARKED требует заполненного parkedAt).
  * <p>
  * Замечания уходят модели при повторе, поэтому написаны для неё. Значения из данных в них не подставляются.
  */
@@ -50,6 +53,7 @@ class AnswerVerifier {
             return errors;
         }
         checkSources(code, run, errors);
+        run.ledger().ifPresent(ledger -> checkAgainstTable(code, run, ledger, errors));
         if (diagnosis.evidence().isEmpty() && code != DiagnosisCode.INSUFFICIENT_DATA) {
             errors.add("Нет ни одного доказательства.");
         }
@@ -95,6 +99,14 @@ class AnswerVerifier {
             errors.add("У перевода нет события итогового статуса, код " + code + " не подходит.");
             return;
         }
+        boolean sent = run.transfer().events().stream()
+                .anyMatch(event -> events.contains(event.id()) && event.publishedAt() != null
+                        && event.parkedAt() == null);
+        if (!sent) {
+            errors.add("Событие итогового статуса не отправлено (не опубликовано или отложено), поэтому код "
+                    + code + " не подходит: уведомление в таком случае не проверяется.");
+            return;
+        }
         List<List<NotificationDiagnostics>> answers = events.stream()
                 .flatMap(id -> run.notifications(id).stream())
                 .toList();
@@ -105,6 +117,150 @@ class AnswerVerifier {
         } else if (code == DiagnosisCode.NOTIFICATION_MISSING
                 && answers.stream().anyMatch(list -> !list.isEmpty())) {
             errors.add("Код NOTIFICATION_MISSING значит, что уведомления по событию нет, а оно есть.");
+        } else {
+            checkNotificationStatus(code, answers.stream().flatMap(List::stream).toList(), errors);
+        }
+    }
+
+    private static void checkNotificationStatus(DiagnosisCode code, List<NotificationDiagnostics> found,
+                                                List<String> errors) {
+        if (code == DiagnosisCode.NOTIFICATION_MISSING) {
+            return;
+        }
+        if (found.isEmpty()) {
+            errors.add("Уведомления по событию нет, поэтому код " + code + " не подходит.");
+            return;
+        }
+        boolean failed = found.stream().anyMatch(n -> "FAILED".equals(n.status()));
+        boolean pending = found.stream().anyMatch(n -> "NEW".equals(n.status()) || "SENDING".equals(n.status()));
+        boolean allSent = found.stream().allMatch(n -> "SENT".equals(n.status()));
+        switch (code) {
+            case NOTIFICATION_FAILED -> {
+                if (!failed) {
+                    errors.add("Код NOTIFICATION_FAILED требует уведомления в статусе FAILED, такого нет.");
+                }
+            }
+            case NOTIFICATION_NOT_SENT -> {
+                if (failed || !pending) {
+                    errors.add("Код NOTIFICATION_NOT_SENT требует уведомления в статусе NEW или SENDING "
+                            + "и ни одного FAILED.");
+                }
+            }
+            default -> {
+                if (!allSent) {
+                    errors.add("Код " + code + " требует, чтобы уведомление было отправлено (SENT).");
+                }
+            }
+        }
+    }
+
+    private static final Set<DiagnosisCode> EVENT_AND_NOTIFICATION = EnumSet.of(
+            DiagnosisCode.EVENT_PARKED, DiagnosisCode.EVENT_NOT_PUBLISHED, DiagnosisCode.NOTIFICATION_MISSING,
+            DiagnosisCode.NOTIFICATION_FAILED, DiagnosisCode.NOTIFICATION_NOT_SENT, DiagnosisCode.TRANSFER_FAILED,
+            DiagnosisCode.OK);
+
+    /** Коды, которые вообще бывают при каждом статусе перевода. Неизвестный статус не ограничивается. */
+    private static Set<DiagnosisCode> allowedFor(String status) {
+        Set<DiagnosisCode> allowed = EnumSet.of(DiagnosisCode.INSUFFICIENT_DATA);
+        switch (status) {
+            case "PENDING" -> allowed.addAll(EnumSet.of(DiagnosisCode.MONEY_MOVED_STATUS_PENDING,
+                    DiagnosisCode.PENDING_RETRY_EXHAUSTED, DiagnosisCode.PENDING_IN_PROGRESS));
+            case "COMPLETED" -> {
+                allowed.addAll(EVENT_AND_NOTIFICATION);
+                allowed.remove(DiagnosisCode.TRANSFER_FAILED);
+                allowed.add(DiagnosisCode.REVERSAL_DONE_STATUS_COMPLETED);
+                allowed.add(DiagnosisCode.FEE_MISMATCH);
+            }
+            case "REVERSED" -> {
+                allowed.addAll(EVENT_AND_NOTIFICATION);
+                allowed.remove(DiagnosisCode.TRANSFER_FAILED);
+                allowed.add(DiagnosisCode.REVERSED_WITHOUT_JOURNAL);
+                allowed.add(DiagnosisCode.FEE_MISMATCH);
+            }
+            case "FAILED" -> {
+                allowed.addAll(EVENT_AND_NOTIFICATION);
+                allowed.remove(DiagnosisCode.OK);
+            }
+            default -> {
+                return EnumSet.complementOf(EnumSet.of(DiagnosisCode.UNVERIFIED));
+            }
+        }
+        return allowed;
+    }
+
+    private void checkAgainstTable(DiagnosisCode code, DiagnosisRun run, LedgerDiagnostics ledger,
+                                   List<String> errors) {
+        TransferDiagnostics transfer = run.transfer();
+        if (!allowedFor(transfer.status()).contains(code)) {
+            errors.add("Код " + code + " не бывает при таком статусе перевода.");
+            return;
+        }
+        DiagnosisCode forced = fromJournals(transfer, ledger);
+        if (forced != null && forced != code) {
+            errors.add("По статусу перевода и журналам проводок подходит один из пунктов 1-7 таблицы, и это не код "
+                    + code + ". Пройди таблицу заново сверху и проверь каждый пункт по полученным данным.");
+        } else if (forced == null && code == DiagnosisCode.FEE_MISMATCH) {
+            errors.add("Код FEE_MISMATCH не подходит: комиссия перевода совпадает с записью FEES журнала TRANSFER "
+                    + "или проверять её не по чему.");
+        }
+        checkEventState(code, transfer, errors);
+    }
+
+    /**
+     * Пункты 1-6 таблицы и третье условие пункта 7: что подходит по статусу и журналам. {@code null}, если по ним
+     * подходит более поздний пункт. Журналы здесь уже получены.
+     */
+    private static DiagnosisCode fromJournals(TransferDiagnostics transfer, LedgerDiagnostics ledger) {
+        boolean hasTransfer = hasJournal(ledger, "TRANSFER");
+        boolean hasReversal = hasJournal(ledger, "REVERSAL");
+        switch (transfer.status()) {
+            case "PENDING" -> {
+                if (hasTransfer) {
+                    return DiagnosisCode.MONEY_MOVED_STATUS_PENDING;
+                }
+                return transfer.retryExhaustedAt() != null
+                        ? DiagnosisCode.PENDING_RETRY_EXHAUSTED : DiagnosisCode.PENDING_IN_PROGRESS;
+            }
+            case "COMPLETED" -> {
+                if (hasReversal) {
+                    return DiagnosisCode.REVERSAL_DONE_STATUS_COMPLETED;
+                }
+            }
+            case "REVERSED" -> {
+                if (!hasReversal) {
+                    return DiagnosisCode.REVERSED_WITHOUT_JOURNAL;
+                }
+            }
+            default -> {
+                return null;
+            }
+        }
+        if (!hasTransfer) {
+            return DiagnosisCode.INSUFFICIENT_DATA;
+        }
+        BigDecimal booked = ledger.journals().stream()
+                .filter(journal -> journal.kind().equals("TRANSFER"))
+                .flatMap(journal -> journal.entries().stream())
+                .filter(entry -> "FEES".equals(entry.systemAccount()))
+                .map(LedgerDiagnostics.Entry::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return transfer.fee().compareTo(booked) != 0 ? DiagnosisCode.FEE_MISMATCH : null;
+    }
+
+    /** Необходимые условия кодов про событие итогового статуса. */
+    private void checkEventState(DiagnosisCode code, TransferDiagnostics transfer, List<String> errors) {
+        String type = FINAL_EVENTS.get(transfer.status());
+        List<TransferDiagnostics.Event> events = transfer.events().stream()
+                .filter(event -> event.type().equals(type)).toList();
+        if (code == DiagnosisCode.EVENT_PARKED && events.stream().noneMatch(e -> e.parkedAt() != null)) {
+            errors.add("Код EVENT_PARKED требует, чтобы у события итогового статуса parkedAt был заполнен.");
+        } else if (code == DiagnosisCode.EVENT_NOT_PUBLISHED && events.stream()
+                .noneMatch(e -> e.publishedAt() == null && e.parkedAt() == null)) {
+            errors.add("Код EVENT_NOT_PUBLISHED требует, чтобы у события итогового статуса publishedAt был пуст "
+                    + "и parkedAt тоже пуст (отложенное событие это EVENT_PARKED).");
+        } else if ((code == DiagnosisCode.EVENT_PARKED || code == DiagnosisCode.EVENT_NOT_PUBLISHED)
+                && events.isEmpty()) {
+            errors.add("У перевода нет события итогового статуса, код " + code + " не подходит.");
         }
     }
 

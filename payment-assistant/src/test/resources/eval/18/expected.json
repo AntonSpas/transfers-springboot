@@ -1,0 +1,4 @@
+{
+  "code": "EVENT_PARKED",
+  "description": "Перевод FAILED, но событие TransferFailed отложено: пункт 8 раньше пункта 13"
+}

@@ -16,8 +16,8 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.model.tool.ToolCallLimitExceededException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -72,7 +72,7 @@ public class DiagnosisService {
                             ChatClient.Builder chatClientBuilder, JsonMapper jsonMapper,
                             DiagnosisProperties properties, AnswerVerifier verifier,
                             DiagnosisMetrics metrics,
-                            @Value("classpath:prompts/diagnose-v1.st") Resource prompt) throws IOException {
+                            ResourceLoader resources) throws IOException {
         this.transfers = transfers;
         this.toolsFactory = toolsFactory;
         this.chatClient = chatClientBuilder.build();
@@ -80,7 +80,13 @@ public class DiagnosisService {
         this.properties = properties;
         this.verifier = verifier;
         this.metrics = metrics;
+        Resource prompt = resources.getResource("classpath:prompts/diagnose-" + properties.promptVersion() + ".st");
+        if (!prompt.exists()) {
+            throw new IllegalStateException("Нет промпта prompts/diagnose-" + properties.promptVersion()
+                    + ".st (app.diagnosis.prompt-version)");
+        }
         this.systemPrompt = prompt.getContentAsString(StandardCharsets.UTF_8);
+        log.info("Промпт диагностики: {}", properties.promptVersion());
     }
 
     /** @throws DiagnosisException перевода нет, модель недоступна или вышло время */
@@ -210,10 +216,10 @@ public class DiagnosisService {
         try {
             diagnosis = converter.convert(text);
         } catch (RuntimeException e) {
-            // Текст ответа в лог не пишется: в нём могут быть данные перевода
-            log.warn("Ответ модели не разобран: {}", e.getClass().getSimpleName());
-            return Attempt.rejected(text, "Ответ не разобран: нужен один JSON-объект с code из таблицы, "
-                    + "explanation и evidence.");
+            // Текст ответа в лог не пишется: в нём могут быть данные перевода; причина написана без значений
+            String problem = ResponseFormat.problem(text, jsonMapper);
+            log.info("Ответ модели не разобран: {}", problem);
+            return Attempt.rejected(text, problem);
         }
         return new Attempt(diagnosis, text, verifier.verify(diagnosis, run));
     }

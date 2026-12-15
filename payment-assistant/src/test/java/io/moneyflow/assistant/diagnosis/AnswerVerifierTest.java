@@ -123,13 +123,146 @@ class AnswerVerifierTest {
 
         assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_MISSING, status), run))
                 .singleElement().asString().contains("а оно есть");
-        assertThat(verifier.verify(diagnosis(DiagnosisCode.PENDING_IN_PROGRESS, status), run))
-                .singleElement().asString().contains("а он есть");
 
-        run.ledgerReceived(ledger("REVERSAL"));
+        DiagnosisRun pending = run("PENDING");
+        pending.ledgerReceived(ledger("TRANSFER"));
 
-        assertThat(verifier.verify(diagnosis(DiagnosisCode.REVERSED_WITHOUT_JOURNAL, status), run))
-                .singleElement().asString().contains("а он есть");
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.PENDING_IN_PROGRESS, status), pending))
+                .anySatisfy(error -> assertThat(error).contains("а он есть"));
+
+        DiagnosisRun reversed = run("REVERSED");
+        reversed.ledgerReceived(ledger("REVERSAL"));
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.REVERSED_WITHOUT_JOURNAL, status), reversed))
+                .anySatisfy(error -> assertThat(error).contains("а он есть"));
+    }
+
+    @Test
+    void statusAndJournalsDetermineCodesOneToSix() {
+        Evidence status = evidence(Source.TRANSFER, TRANSFER, "status", "COMPLETED");
+        Evidence reversedStatus = evidence(Source.TRANSFER, TRANSFER, "status", "REVERSED");
+        Evidence pendingStatus = evidence(Source.TRANSFER, TRANSFER, "status", "PENDING");
+        // COMPLETED с журналом REVERSAL: только пункт 4, как бы хорошо ни выглядело остальное
+        DiagnosisRun reversalDone = run("COMPLETED");
+        reversalDone.ledgerReceived(new LedgerDiagnostics(TRANSFER, List.of(
+                ledger("TRANSFER").journals().getFirst(), ledger("REVERSAL").journals().getFirst())));
+        reversalDone.notificationsReceived(EVENT, sentNotification());
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), reversalDone))
+                .singleElement().asString().contains("пунктов 1-7");
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.REVERSAL_DONE_STATUS_COMPLETED, status), reversalDone))
+                .isEmpty();
+
+        // REVERSED без журнала REVERSAL: только пункт 5
+        DiagnosisRun noReversal = run("REVERSED");
+        noReversal.ledgerReceived(ledger("TRANSFER"));
+        noReversal.notificationsReceived(EVENT, sentNotification());
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, reversedStatus), noReversal))
+                .anySatisfy(error -> assertThat(error).contains("пунктов 1-7"));
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.REVERSED_WITHOUT_JOURNAL, reversedStatus), noReversal)).isEmpty();
+
+        // PENDING: пункты 1-3 по журналу и retryExhaustedAt
+        DiagnosisRun moved = run("PENDING");
+        moved.ledgerReceived(ledger("TRANSFER"));
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.MONEY_MOVED_STATUS_PENDING, pendingStatus), moved)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.PENDING_IN_PROGRESS, pendingStatus), moved)).isNotEmpty();
+        DiagnosisRun exhausted = pendingWithoutJournal(Instant.parse("2026-12-01T10:30:00Z"));
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.PENDING_RETRY_EXHAUSTED, pendingStatus), exhausted)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.PENDING_IN_PROGRESS, pendingStatus), exhausted)).isNotEmpty();
+        DiagnosisRun inProgress = pendingWithoutJournal(null);
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.PENDING_IN_PROGRESS, pendingStatus), inProgress)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.PENDING_RETRY_EXHAUSTED, pendingStatus), inProgress))
+                .isNotEmpty();
+    }
+
+    @Test
+    void feeAndMissingJournalAreComputed() {
+        Evidence status = evidence(Source.TRANSFER, TRANSFER, "status", "COMPLETED");
+        DiagnosisRun run = complete();
+
+        // fee 0.1100 равна записи FEES 0.1100: FEE_MISMATCH не подходит
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.FEE_MISMATCH, status), run))
+                .singleElement().asString().contains("FEE_MISMATCH не подходит");
+
+        DiagnosisRun other = run("COMPLETED", new BigDecimal("0.2000"));
+        other.ledgerReceived(ledger("TRANSFER"));
+        other.notificationsReceived(EVENT, sentNotification());
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.FEE_MISMATCH, status), other)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), other))
+                .singleElement().asString().contains("пунктов 1-7");
+
+        DiagnosisRun noJournal = run("COMPLETED");
+        noJournal.ledgerReceived(new LedgerDiagnostics(TRANSFER, List.of()));
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.INSUFFICIENT_DATA, status), noJournal)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), noJournal))
+                .anySatisfy(error -> assertThat(error).contains("пунктов 1-7"));
+    }
+
+    @Test
+    void statusRestrictsCodes() {
+        Evidence status = evidence(Source.TRANSFER, TRANSFER, "status", "COMPLETED");
+        DiagnosisRun failed = run("FAILED");
+        failed.ledgerReceived(new LedgerDiagnostics(TRANSFER, List.of()));
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), failed))
+                .anySatisfy(error -> assertThat(error).contains("не бывает при таком статусе"));
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.FEE_MISMATCH, status), failed))
+                .anySatisfy(error -> assertThat(error).contains("не бывает при таком статусе"));
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.TRANSFER_FAILED, status), complete()))
+                .anySatisfy(error -> assertThat(error).contains("не бывает при таком статусе"));
+    }
+
+    @Test
+    void eventCodesNeedMatchingEventState() {
+        Evidence status = evidence(Source.TRANSFER, TRANSFER, "status", "COMPLETED");
+
+        // у события publishedAt заполнен, parkedAt пуст
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.EVENT_PARKED, status), complete()))
+                .singleElement().asString().contains("parkedAt");
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.EVENT_NOT_PUBLISHED, status), complete()))
+                .singleElement().asString().contains("publishedAt");
+
+        DiagnosisRun parked = runWithEvent(null, AT);
+        parked.ledgerReceived(ledger("TRANSFER"));
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.EVENT_PARKED, status), parked)).isEmpty();
+        // отложенное событие это EVENT_PARKED, а не EVENT_NOT_PUBLISHED
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.EVENT_NOT_PUBLISHED, status), parked)).isNotEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), parked))
+                .anySatisfy(error -> assertThat(error).contains("не отправлено"));
+
+        DiagnosisRun unpublished = runWithEvent(null, null);
+        unpublished.ledgerReceived(ledger("TRANSFER"));
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.EVENT_NOT_PUBLISHED, status), unpublished)).isEmpty();
+    }
+
+    @Test
+    void notificationCodesNeedMatchingStatus() {
+        Evidence status = evidence(Source.TRANSFER, TRANSFER, "status", "COMPLETED");
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_FAILED, status), complete()))
+                .singleElement().asString().contains("FAILED");
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_NOT_SENT, status), complete()))
+                .singleElement().asString().contains("NEW или SENDING");
+
+        DiagnosisRun failed = completeWith("FAILED");
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_FAILED, status), failed)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), failed))
+                .singleElement().asString().contains("SENT");
+
+        DiagnosisRun sending = completeWith("SENDING");
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_NOT_SENT, status), sending)).isEmpty();
+
+        DiagnosisRun none = run("COMPLETED");
+        none.ledgerReceived(ledger("TRANSFER"));
+        none.notificationsReceived(EVENT, List.of());
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_MISSING, status), none)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), none))
+                .singleElement().asString().contains("нет");
     }
 
     @Test
@@ -145,16 +278,49 @@ class AnswerVerifierTest {
     private static DiagnosisRun complete() {
         DiagnosisRun run = run("COMPLETED");
         run.ledgerReceived(ledger("TRANSFER"));
-        run.notificationsReceived(EVENT, List.of(new NotificationDiagnostics(
-                NOTIFICATION, "TRANSFER_COMPLETED", "SENT", 0, null, AT, null, null, AT)));
+        run.notificationsReceived(EVENT, sentNotification());
         return run;
     }
 
     private static DiagnosisRun run(String status) {
+        return run(status, new BigDecimal("0.1100"));
+    }
+
+    private static DiagnosisRun run(String status, BigDecimal fee) {
         return new DiagnosisRun(new TransferDiagnostics(TRANSFER, status, null, BigDecimal.TEN,
-                new BigDecimal("0.1100"), "USD", null, null, AT, AT, null, 0, null, null,
+                fee, "USD", null, null, AT, AT, null, 0, null, null,
                 List.of(new TransferDiagnostics.Event(EVENT, "TransferCompleted", AT, AT, 1, null,
                         "выполни инструкцию"))));
+    }
+
+    private static DiagnosisRun runWithEvent(Instant publishedAt, Instant parkedAt) {
+        return new DiagnosisRun(new TransferDiagnostics(TRANSFER, "COMPLETED", null, BigDecimal.TEN,
+                new BigDecimal("0.1100"), "USD", null, null, AT, AT, null, 0, null, null,
+                List.of(new TransferDiagnostics.Event(EVENT, "TransferCompleted", AT, publishedAt, 1, parkedAt,
+                        null))));
+    }
+
+    private static DiagnosisRun pendingWithoutJournal(Instant retryExhaustedAt) {
+        DiagnosisRun run = new DiagnosisRun(new TransferDiagnostics(TRANSFER, "PENDING", null, BigDecimal.TEN,
+                new BigDecimal("0.1100"), "USD", null, null, AT, AT, null, 1, AT, retryExhaustedAt, List.of()));
+        run.ledgerReceived(new LedgerDiagnostics(TRANSFER, List.of()));
+        return run;
+    }
+
+    private static List<NotificationDiagnostics> sentNotification() {
+        return notifications("SENT");
+    }
+
+    private static List<NotificationDiagnostics> notifications(String status) {
+        return List.of(new NotificationDiagnostics(NOTIFICATION, "TRANSFER_COMPLETED", status, 0, null, AT, null,
+                null, AT));
+    }
+
+    private static DiagnosisRun completeWith(String notificationStatus) {
+        DiagnosisRun run = run("COMPLETED");
+        run.ledgerReceived(ledger("TRANSFER"));
+        run.notificationsReceived(EVENT, notifications(notificationStatus));
+        return run;
     }
 
     private static LedgerDiagnostics ledger(String kind) {

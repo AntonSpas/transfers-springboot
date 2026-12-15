@@ -19,12 +19,13 @@ import java.util.stream.Stream;
  * Один случай: ответы трёх сервисов и ожидаемый код. Нет файла {@code ledger.json} или {@code notifications.json}
  * значит, что сервис не ответил; пустой журнал или пустой список уведомлений это ответ «записей нет».
  *
+ * @param heldOut       отложенный случай: при настройке промпта не использовался (есть файл held-out.txt)
  * @param ledger        {@code null}, если account-service не ответил
  * @param notifications уведомления по id события; {@code null}, если notification-service не ответил
  */
 record EvalCase(String name, TransferDiagnostics transfer, LedgerDiagnostics ledger,
                 Map<UUID, List<NotificationDiagnostics>> notifications, DiagnosisCode expected,
-                String description) {
+                String description, boolean heldOut) {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -59,7 +60,7 @@ record EvalCase(String name, TransferDiagnostics transfer, LedgerDiagnostics led
                 : null;
         Expected expected = MAPPER.readValue(dir.resolve("expected.json").toFile(), Expected.class);
         return new EvalCase(dir.getFileName().toString(), transfer, ledger, notifications, expected.code(),
-                expected.description());
+                expected.description(), Files.exists(dir.resolve("held-out.txt")));
     }
 
     record Expected(DiagnosisCode code, String description) {

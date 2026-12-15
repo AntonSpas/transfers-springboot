@@ -50,12 +50,16 @@ class DiagnosisEvalTest {
     private MeterRegistry meters;
     @Value("${spring.ai.ollama.chat.model}")
     private String model;
+    @Value("${spring.ai.ollama.chat.num-ctx}")
+    private int context;
+    @Value("${app.diagnosis.prompt-version}")
+    private String promptVersion;
 
     @Test
     void measure() throws IOException {
         int repeats = Integer.getInteger("eval.repeats", 3);
         Set<String> only = Set.of(System.getProperty("eval.cases", "").split(","));
-        EvalReport report = new EvalReport(model + ", контекст " + System.getProperty("eval.note", "по умолчанию"));
+        EvalReport report = new EvalReport(model + ", промпт " + promptVersion + ", контекст " + context);
         for (EvalCase evalCase : EvalCase.loadAll(Path.of(EvalCase.ROOT))) {
             if (!System.getProperty("eval.cases", "").isBlank() && !only.contains(evalCase.name())) {
                 continue;
@@ -88,7 +92,7 @@ class DiagnosisEvalTest {
         // После таймаута разбор доживает в своём потоке и записывает вызовы инструментов чуть позже
         sleepQuietly(1000);
         int calls = (int) (meters.summary("assistant.diagnosis.tool.calls").totalAmount() - callsBefore);
-        return new EvalReport.Run(evalCase.name(), evalCase.expected(), outcome, calls, duration);
+        return new EvalReport.Run(evalCase.name(), evalCase.expected(), outcome, calls, duration, evalCase.heldOut());
     }
 
     private static void sleepQuietly(long millis) {
