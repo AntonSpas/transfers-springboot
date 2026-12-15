@@ -1,0 +1,15 @@
+{
+  "00000007-0000-4000-8000-000000000002": [
+    {
+      "id": "00000007-0000-4000-8000-000000000004",
+      "type": "TRANSFER_COMPLETED",
+      "status": "SENT",
+      "attempts": 0,
+      "nextAttemptAt": null,
+      "sentAt": "2026-12-01T10:00:05Z",
+      "sendingUntil": null,
+      "lastError": null,
+      "createdAt": "2026-12-01T10:00:00Z"
+    }
+  ]
+}

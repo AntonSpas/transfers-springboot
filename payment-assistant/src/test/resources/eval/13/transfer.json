@@ -1,0 +1,27 @@
+{
+  "id": "0000000d-0000-4000-8000-000000000001",
+  "status": "COMPLETED",
+  "failureReason": null,
+  "amount": "10.0000",
+  "fee": "0.1100",
+  "currency": "USD",
+  "fromAccountId": "0000000d-0000-4000-8000-000000000005",
+  "toAccountId": "0000000d-0000-4000-8000-000000000006",
+  "createdAt": "2026-12-01T10:00:00Z",
+  "updatedAt": "2026-12-01T10:00:00Z",
+  "reversedAt": null,
+  "retryAttempts": 0,
+  "lastAttemptAt": null,
+  "retryExhaustedAt": null,
+  "events": [
+    {
+      "id": "0000000d-0000-4000-8000-000000000002",
+      "type": "TransferCompleted",
+      "createdAt": "2026-12-01T10:00:00Z",
+      "publishedAt": "2026-12-01T10:00:02Z",
+      "attempts": 0,
+      "parkedAt": null,
+      "lastError": null
+    }
+  ]
+}

@@ -85,8 +85,18 @@ class DiagnosisEvalTest {
             outcome = e.reason().name();
         }
         Duration duration = Duration.ofNanos(System.nanoTime() - started);
+        // После таймаута разбор доживает в своём потоке и записывает вызовы инструментов чуть позже
+        sleepQuietly(1000);
         int calls = (int) (meters.summary("assistant.diagnosis.tool.calls").totalAmount() - callsBefore);
         return new EvalReport.Run(evalCase.name(), evalCase.expected(), outcome, calls, duration);
+    }
+
+    private static void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void stub(EvalCase evalCase) {

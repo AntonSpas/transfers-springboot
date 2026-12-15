@@ -1,0 +1,4 @@
+{
+  "code": "REVERSAL_DONE_STATUS_COMPLETED",
+  "description": "Статус COMPLETED, но журнал REVERSAL есть: возврат проведён, статус не обновлён"
+}

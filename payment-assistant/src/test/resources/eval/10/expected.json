@@ -1,0 +1,4 @@
+{
+  "code": "EVENT_PARKED",
+  "description": "Событие TransferCompleted отложено (parkedAt), публикация не удалась"
+}

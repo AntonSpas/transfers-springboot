@@ -1,0 +1,4 @@
+{
+  "code": "NOTIFICATION_MISSING",
+  "description": "Событие отправлено, а уведомления по нему нет"
+}

@@ -22,6 +22,7 @@ class OllamaSettingsTest {
             assertThat(options.getModel()).isEqualTo("test-model");
             assertThat(options.getNumCtx()).isEqualTo(8192);
             assertThat(options.getTemperature()).isZero();
+            assertThat(options.getNumPredict()).isEqualTo(1024);
             assertThat(options.getThinkOption()).isEqualTo(ThinkOption.ThinkBoolean.DISABLED);
         });
     }
