@@ -58,8 +58,8 @@ app:
   diagnosis:
     # Сколько вызовов инструментов модель может сделать за одну попытку разбора. Следующий вызов обрывает попытку.
     max-tool-calls: 6
-    # Версия промпта: prompts/diagnose-<версия>.st. Какая лучше, решают прогоны evals (README)
-    prompt-version: ${DIAGNOSIS_PROMPT_VERSION:v1}
+    # Версия промпта: prompts/diagnose-<версия>.st. По умолчанию v2: на прогонах evals она лучше v1 (таблица в README)
+    prompt-version: ${DIAGNOSIS_PROMPT_VERSION:v2}
     # Весь разбор: перевод, вызовы модели и инструментов, обе попытки
     timeout: ${DIAGNOSIS_TIMEOUT:180s}
   # Секрет диагностики трёх сервисов (заголовок X-Diagnostics-Token). Пустое значение останавливает старт.

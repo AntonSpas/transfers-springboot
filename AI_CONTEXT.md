@@ -1,6 +1,6 @@
 # AI_CONTEXT — контекст проекта transfers-springboot
 
-Актуальность: на 2026-12-06. Реализованы три сервиса, доработки надёжности (решения 57–68), OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), Prometheus, алерты и Grafana (решения 71–77), сценарии k6 (решения 78–80), двойная запись ledger (решения 81–84) и её сверка с метриками, алертами и панелями (решения 85–88), замеры и подбор пула (решения 89–91), кэш баланса в Redis (решения 92–97), образ Kafka 4.1.2 и алерт на неубывающее отставание потребителя (решения 98–99). `mvn verify` и ручные проверки автор подтверждал по этапам (раздел 8). Не проверено: что на Kafka 4.1.2 под нагрузкой не повторяется сбой потребителя notification-service (решения 98–99).
+Актуальность: на 2026-12-15. Реализованы три сервиса, доработки надёжности (решения 57–68), OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70), Prometheus, алерты и Grafana (решения 71–77), сценарии k6 (решения 78–80), двойная запись ledger (решения 81–84) и её сверка с метриками, алертами и панелями (решения 85–88), замеры и подбор пула (решения 89–91), кэш баланса в Redis (решения 92–97), образ Kafka 4.1.2 и алерт на неубывающее отставание потребителя (решения 98–99), комиссии и возврат перевода (решения 100–107), payment-assistant с диагностикой в сервисах ядра, MCP, разбором моделью и evals (решения 108–115). `mvn verify` и ручные проверки автор подтверждал по этапам (раздел 8). Не проверено: что на Kafka 4.1.2 под нагрузкой не повторяется сбой потребителя notification-service (решения 98–99).
 
 ---
 
@@ -14,6 +14,7 @@
 |---|---|
 | Язык / сборка | Java 21, Maven (multi-module), groupId `io.moneyflow`, корневой artifactId `transfers-springboot`, версия `0.1.0-SNAPSHOT` |
 | Spring Boot | **3.5.16** — последний релиз ветки 3.5 в open source; переход на 4.x — отдельная задача |
+| payment-assistant | Spring Boot **4.2.0** (родитель `spring-boot-starter-parent`), Spring AI **2.1.0** (BOM), MCP Java SDK через `spring-ai-starter-mcp-server-webmvc` (Streamable HTTP), Ollama `qwen3.5:9b` через `spring-ai-starter-model-ollama`; Jackson 3 (`tools.jackson`); вне `<modules>` корневого `pom.xml`, свой шаг в CI. Версии и имена свойств Boot 4 и Spring AI сверялись с документацией 2026-12-12 |
 | БД | PostgreSQL 17 (`postgres:17`), миграции Flyway (`flyway-core` + `flyway-database-postgresql`) |
 | Пул соединений | HikariCP (автоконфигурация Boot), `maximum-pool-size: 10` задан явно, `lock_timeout = 5s` через `connection-init-sql` |
 | Брокер | Apache Kafka 4.1.2 (`apache/kafka:4.1.2`, KRaft, один узел) |
@@ -39,6 +40,7 @@
 | `account-service` | пользователи, счета, проводки, аудит, выдача JWT | `account_db` | 8081 / 8081 |
 | `transfer-service` | приём переводов, идемпотентность, оркестрация, outbox, публикация событий | `transfer_db` | 8082 / 8082 |
 | `notification-service` | потребление событий, уведомления | `notification_db` | 8083 / 8083 |
+| `payment-assistant` | диагностика переводов (только чтение, Ollama, MCP); вне `<modules>`, Boot 4.2 | — | 8084 (только 127.0.0.1), в Compose нет |
 | `events-contract` | records событий + константы топиков/типов, без зависимостей и логики | — | — |
 
 Внутри контейнеров все сервисы слушают 8080 (`SERVER_PORT=8080` задан в Dockerfile); межсервисные вызовы идут на `http://account-service:8080`.
@@ -48,6 +50,8 @@
 - **account-service** — владелец балансов и проводок: атомарно выполняет списание и зачисление, проверяет баланс и владельца счёта. О Kafka не знает.
 - **transfer-service** — оркестратор: публичное API переводов, идемпотентность клиента, статус перевода, вызов account-service с таймаутами и повтором, фоновое добивание зависших `PENDING` с пределом (реализовано), outbox с «парковкой» и очисткой и публикация событий в Kafka (реализовано). Здесь же будут жить лимиты (в том числе на Redis), холды, проверки (опциональные расширения).
 - **notification-service** — потребитель событий: по каждому событию ровно одно уведомление (дубли отсекает `UNIQUE (source_event_id)`), затем dispatcher «отправляет» его через заменяемый канал (заглушка с логом) с повторами; необработанные сообщения после повторов уходят в DLT `transfers.events.v1.DLT`; неудачные уведомления можно вернуть в очередь через `/internal/notifications/**`.
+
+- **payment-assistant** — отдельный сервис только на чтение: по `transferId` получает перевод, журналы ledger и уведомление через `GET /internal/diagnostics/**` и ставит диагноз (один код из 14). Ничего не пишет, у ядра никаких других путей не использует.
 
 Порядок одного перевода: проверить JWT → вставить `transfer` в статусе `PENDING` (при дубле ключа вернуть существующий) → вызвать account-service (вне транзакции БД) → в короткой транзакции выставить `COMPLETED`/`FAILED` и в той же транзакции записать событие в `outbox_events` (только при реальном переходе); отдельный проход publisher отправляет его в Kafka. Сбой между вызовом и записью статуса закрывается повтором того же `transferId`: account-service идемпотентен.
 
@@ -146,6 +150,13 @@
 | `POST /internal/notifications/{id}/retry` | вернуть `FAILED` в очередь | 200 `{id, status}`; 404 `NOTIFICATION_NOT_FOUND`; 409 `NOTIFICATION_NOT_FAILED` |
 | `POST /internal/notifications/retry-failed?limit=100` | вернуть до `limit` (1..1000) самых старых `FAILED` | 200 `{requeued}`; 400 `INVALID_LIMIT` |
 
+### payment-assistant: API и поведение (реализовано)
+
+- **Диагностика в ядре** (токен `X-Diagnostics-Token`, `DIAGNOSTICS_API_TOKEN`, по умолчанию `diagnostics_dev_token`; только GET; пустой или равный `INTERNAL_API_TOKEN` останавливает старт): `GET /internal/diagnostics/transfers/{id}` (transfer-service), `GET /internal/diagnostics/transfers/{transferId}/ledger` (account-service), `GET /internal/diagnostics/notifications?sourceEventId=` (notification-service). Токен ничего другого не открывает, `INTERNAL_API_TOKEN` не открывает диагностику. В ответах нет ключей идемпотентности, id пользователей, payload события, текста уведомления и остатков.
+- **Ассистент** (порт 8084, только `127.0.0.1`, проверка `Origin`): `POST /diagnoses {transferId}` → `{code, explanation, evidence[{source, id, field, value}]}`; 404 `TRANSFER_NOT_FOUND`, 503 `MODEL_UNAVAILABLE`, 504 `DIAGNOSIS_TIMEOUT`; MCP на `/mcp` с инструментами `get_transfer_diagnostics`, `get_ledger_entries`, `get_notifications`. Метрики `assistant.diagnosis.duration` (тег `outcome`) и `assistant.diagnosis.tool.calls` на `/actuator/metrics`.
+- **Разбор.** Java получает перевод (404 и недоступность без модели), модель получает его в промпте и запрашивает журналы и уведомление инструментами, ограниченными этим переводом (не больше 6 вызовов за попытку, общий таймаут 180 с). `AnswerVerifier` сверяет доказательства с данными запуска, код со статусом и таблицей; при замечаниях одна повторная попытка, затем `UNVERIFIED`. Таблица кодов (14, первый подходящий сверху) и пределы: `payment-assistant/README.md`. Коды можно вычислить правилами; таблица служит эталоном для оценки агента.
+- **Evals.** 19 случаев в `src/test/resources/eval/` (16–19 отложенные), тест с тегом `eval` вне `mvn verify`: `mvn -f payment-assistant/pom.xml test -Peval`; промпты `prompts/diagnose-v1.st` и `diagnose-v2.st`, выбор `DIAGNOSIS_PROMPT_VERSION` (по умолчанию `v2`). Результаты v1 и v2: README ассистента.
+
 ### OpenAPI и Swagger UI (реализовано)
 
 - account-service и transfer-service: `/swagger-ui.html`, `/v3/api-docs` (и `.yaml`), без токена. У notification-service публичного API нет.
@@ -198,7 +209,8 @@ transfers-springboot/
 ├── events-contract/                # Topics, EventTypes, TransferCompletedEvent, TransferFailedEvent, TransferReversedEvent
 ├── account-service/                # см. ниже
 ├── transfer-service/               # io.moneyflow.transfer: common, config, client, transfer, outbox; db/migration V1–V3
-└── notification-service/           # io.moneyflow.notification: common, config, notification, consumer, dispatch; db/migration V1–V2
+├── notification-service/           # io.moneyflow.notification: common, config, notification, consumer, dispatch; db/migration V1–V2
+└── payment-assistant/              # вне <modules>, Boot 4.2: io.moneyflow.assistant: client, tools, mcp, web, diagnosis; prompts/, README.md
 ```
 
 Пакеты по фичам. **account-service** (`io.moneyflow.account.*`):
@@ -226,6 +238,13 @@ transfers-springboot/
 - `consumer` — `TransferEventsListener` (`@KafkaListener`, `autoStartup` от `app.consumer.enabled`), `TransferEventParser`, `ParsedEvent`, `EventParseException`, `ErrorClassification`, `ConsumerErrorHandlingConfig` (`DefaultErrorHandler`, `DeadLetterPublishingRecoverer`), `ConsumerTopicConfig` (`NewTopic` для DLT), `ConsumerProperties`, `ConsumerPropertiesConfig`, `DltObserver`;
 - `dispatch` — `NotificationChannel`, `LoggingNotificationChannel`, `NotificationDispatcher` (`runOnce()` → `Report(sent, failed, reclaimed, retried)`), `DispatchScheduling`, `DispatchProperties`, `DispatchPropertiesConfig`.
 
+**payment-assistant** (`io.moneyflow.assistant.*`):
+- `client` — три клиента диагностики (`TransferDiagnosticsClient`, `LedgerDiagnosticsClient`, `NotificationDiagnosticsClient`), их `record`-ответы, `DiagnosticsHttp`, `DiagnosticsException` (404, 401 и недоступность различаются), `ServicesProperties`, `DiagnosticsProperties`;
+- `tools` — `DiagnosticsTools`, `ToolSpecs` (имена и описания), `ToolException`, `EventNotifications`; `mcp` — `DiagnosticsMcpTools` (`@McpTool`);
+- `web` — `DiagnosisController`, `LocalOriginFilter`;
+- `diagnosis` — `DiagnosisService` (workflow), `DiagnosisCode`, `Diagnosis`, `Evidence`, `Source`, `DiagnosisRun` (что запрошено и получено), `RunTools` и `RunToolsFactory` (инструменты на запуск), `AnswerVerifier`, `ResponseFormat`, `DiagnosisProperties`, `DiagnosisConfig`, `DiagnosisMetrics`, `DiagnosisException`.
+Тесты: модель подменена `ChatModel` со сценарием, Ollama и Docker не нужны; eval-пакет и фикстуры `eval/NN` описаны в README ассистента.
+
 **Тесты** (список классов — `Glob` по `src/test`; здесь правила и базовые классы):
 
 - Классы названы `*Test`, а не `*IT`: CI запускает `mvn verify` без Failsafe, `*IT` не выполнились бы. Быстрые тесты не поднимают контекст; интеграционные идут на Testcontainers.
@@ -239,6 +258,7 @@ transfers-springboot/
   `SERVER_PORT`, `SPRING_DATASOURCE_URL/USERNAME/PASSWORD`, `SPRING_KAFKA_BOOTSTRAP_SERVERS`; **`INTERNAL_API_TOKEN`** (по умолчанию `internal_dev_token`; пустое значение останавливает старт) нужен account-service и notification-service (проверяют) и transfer-service (отправляет), значение должно совпадать; notification-service не подключает `.env`, при запуске из IDE ему нужна переменная окружения. transfer-service дополнительно: `ACCOUNT_SERVICE_URL` (по умолчанию `http://localhost:8081`, в Compose `http://account-service:8080`), `PENDING_RETRY_ENABLED` (по умолчанию `true`), `OUTBOX_ENABLED` (по умолчанию `true`); `SPRING_DATA_REDIS_*` ему не нужны. notification-service дополнительно: `CONSUMER_ENABLED` и `DISPATCH_ENABLED` (по умолчанию `true`; остальные параметры `app.consumer.*` и `app.dispatch.*` только в `application.yml`). Параметры доработок в `application.yml` (проверяются при старте): `app.consumer.retry.*`, `app.dispatch.lease`, `app.dispatch.retry.*`, `app.internal.api-token`; `app.pending-retry.max-attempts` / `max-age`, `app.outbox.max-attempts`, `app.outbox.cleanup.*`, `account-service.read-timeout` (8s). В Compose и `.env.example` переменные есть.
   **`JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`** — абсолютные пути к PEM-ключам, значений по умолчанию нет (старт без них падает); account-service нужны оба, transfer-service только `JWT_PUBLIC_KEY_PATH`. Для IDE/Maven лежат в `.env` (прямые слэши); `application.yml` подключает `.env` через `spring.config.import: optional:file:.env[.properties]` (и `../.env`). В Docker пути фиксированы в `docker-compose.yml` (`/keys/...`), хостовые из `.env` в контейнер не попадают.
 - account-service: `TRANSFER_FEE_PERCENT` (0, комиссия выключена; Compose передаёт её в контейнер), `REVERSAL_WINDOW` (24h); минимум комиссии по валютам — `app.fees.transfer.minimum` в `application.yml` (решения 100, 102, 107).
+- payment-assistant: `DIAGNOSTICS_API_TOKEN` (по умолчанию `diagnostics_dev_token`; один на account-, transfer- и notification-service, они передают его в контейнеры строками `docker-compose.yml`), `TRANSFER_SERVICE_URL`, `ACCOUNT_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `DIAGNOSIS_TIMEOUT` (180s), `DIAGNOSIS_PROMPT_VERSION` (v2). Запуск: `mvn -f payment-assistant/pom.xml spring-boot:run`, ядро и Ollama должны работать. Для 100 % GPU на 8 ГБ Ollama нужны `OLLAMA_FLASH_ATTENTION=1` и `OLLAMA_KV_CACHE_TYPE=q8_0`; контекст модели 8192 (решение 113).
 - Пароли по умолчанию: `account_dev_password`, `transfer_dev_password`, `notification_dev_password`; админ Postgres `postgres_dev_password`. Переопределяются через `.env` (`ACCOUNT_DB_PASSWORD` и т. д.). Реальные секреты не коммитить.
 - Хостовые порты инфраструктуры: **Postgres 5433** (`POSTGRES_HOST_PORT`, чтобы не конфликтовать с локальным PostgreSQL на 5432), Kafka для IDE `localhost:29092`, внутри сети Docker `kafka:9092`, Redis 6379 (контейнер есть, transfer-service им не пользуется).
 - Запуск:
@@ -280,6 +300,7 @@ transfers-springboot/
 - [x] Кэш баланса в Redis (решения 92–96): запись после коммита с проверкой `version` (Lua), панели 28–32. Замер (решение 97): ≈ +53% запросов/с и p95 −33% на `balance`; на записи (`transfers`) разницы за пределами шума нет.
 - [x] Сбой потребителя notification-service (решения 98–99): причина — ошибка Kafka 4.1.1 (KAFKA-19888), образ заменён на 4.1.2; не проверено, что под нагрузкой на 4.1.2 сбой не повторяется; остаются алерт `NotificationConsumerLagNotDraining` и шаг сохранения журналов в `docs/load-testing.md`.
 - [x] Комиссии и возврат перевода (решения 100–107): комиссия отправителя сверху, возврат в ledger и в transfer-service (`REVERSED`), событие и уведомление, проверка сверки `reversal`, счётчики и панели; замер записи без цены за пределами шума (`docs/load-testing.md`, решение 106)
+- [x] payment-assistant (решения 108–115): диагностика в трёх сервисах, MCP-сервер, разбор моделью с проверкой ответа и повтором, 19 случаев evals, промпты v1 и v2. Прогоны автора (57 на версию, 3 на случай): верный код у v1 57,9 %, у v2 94,7 %, `UNVERIFIED` 38,6 % и 5,3 % (`payment-assistant/README.md`). Не решён случай 08 (`REVERSED_WITHOUT_JOURNAL`): v2 дала `UNVERIFIED` 3 из 3, причина не разбиралась. Прогоны сделаны на файлах-фикстурах, не на живых сервисах
 
 Проверка: `mvn verify` и `mvn -B verify` в CI зелёные, ручные проверки по чек-листам README пройдены (подтвердил автор).
 
@@ -298,6 +319,7 @@ transfers-springboot/
 7. ~~OpenAPI, Swagger UI и витрина в README~~ — реализовано (решения 69–70).
 8. ~~Мониторинг, нагрузочный тест, ledger и кэш баланса~~ — реализовано (решения 71–99).
 9. ~~Комиссии и возврат перевода~~ — реализовано (решения 100–107).
+10. ~~payment-assistant~~ — реализовано (решения 108–115).
 
 Возможные дальнейшие улучшения:
 
@@ -322,6 +344,7 @@ transfers-springboot/
 Минорные:
 
 - Publisher держит соединение пула и блокировки при медленном (не упавшем) брокере: время прохода ограничено `batch-size × send-timeout` (решение 40).
+- Случай 08 evals (`REVERSED_WITHOUT_JOURNAL`) на промпте v2 не решается (`UNVERIFIED` 3 из 3); причина не разбиралась: смотреть замечания проверки и ответы модели в логе прогона `-Deval.cases=08`.
 - Токен `/internal` по умолчанию в Compose и `.env.example` известен: допустимо локально, для любого другого окружения значение по умолчанию нужно убрать.
 - DLT публикует в ту же партицию, что у исходного сообщения (решение 52): при росте числа партиций основного топика отправка в DLT перестанет работать, пока не увеличат и DLT.
 

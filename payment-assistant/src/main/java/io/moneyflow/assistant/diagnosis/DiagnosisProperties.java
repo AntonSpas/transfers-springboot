@@ -12,7 +12,7 @@ import java.time.Duration;
  */
 @ConfigurationProperties("app.diagnosis")
 public record DiagnosisProperties(@DefaultValue("6") int maxToolCalls, @DefaultValue("180s") Duration timeout,
-                                  @DefaultValue("v1") String promptVersion) {
+                                  @DefaultValue("v2") String promptVersion) {
 
     public DiagnosisProperties {
         if (maxToolCalls < 1) {

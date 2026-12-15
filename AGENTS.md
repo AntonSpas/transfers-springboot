@@ -1,6 +1,6 @@
 # AGENTS.md — правила для ИИ-агентов
 
-Проект `transfers-springboot`: переводы между счетами, три сервиса на Spring Boot. Подробный контекст — в [`AI_CONTEXT.md`](AI_CONTEXT.md), причины решений — в [`docs/decisions.md`](docs/decisions.md).
+Проект `transfers-springboot`: переводы между счетами, три сервиса на Spring Boot и отдельный помощник `payment-assistant` (только чтение). Подробный контекст — в [`AI_CONTEXT.md`](AI_CONTEXT.md), причины решений — в [`docs/decisions.md`](docs/decisions.md).
 
 ## Правила работы
 
@@ -31,7 +31,7 @@
 
 ## Код и тесты
 
-- Java 21, Spring Boot 3.5.x. DTO как `record`, пакеты по фичам.
+- Java 21, Spring Boot 3.5.x у сервисов ядра; `payment-assistant` на Spring Boot 4.2 и Spring AI 2.1 (имена артефактов, классов и свойств Boot 4 и Spring AI проверять по документации, а не по памяти). DTO как `record`, пакеты по фичам.
 - Деньги только `BigDecimal` / `NUMERIC`, идентификаторы `UUID`, время `TIMESTAMPTZ` / `Instant`, в коде время через `Clock`.
 - Lombok не используется. Сущности наружу через API не отдавать.
 - Тесты пишутся вместе с каждым изменением, чтобы `mvn verify` оставался зелёным. Классы называются `*Test` (не `*IT`: CI запускает `mvn verify` без Failsafe).
@@ -58,6 +58,7 @@ Maven multi-module, groupId `io.moneyflow`:
 | `account-service` | пользователи, счета, ledger, проводки, JWT, внутренний API переводов | `account_db` |
 | `transfer-service` | публичное API переводов, идемпотентность, outbox, публикация в Kafka | `transfer_db` |
 | `notification-service` | потребитель событий, уведомления, dispatcher | `notification_db` |
+| `payment-assistant` | диагностика переводов только на чтение (Ollama, MCP); не входит в `<modules>`, свой `pom.xml` на Boot 4.2 | — |
 
 Каталоги: `docs/` (решения, замеры), `docker/` (init Postgres, Prometheus, Grafana), `load/` (сценарии k6), `scripts/`, `.github/workflows/ci.yml`. Миграции: `<модуль>/src/main/resources/db/migration`.
 
@@ -72,6 +73,9 @@ mvn -pl account-service -am clean verify              # один модуль
 mvn -pl account-service spring-boot:run               # запуск из Maven (порт 8081)
 docker compose --profile apps up -d --build           # + три сервиса (8081, 8082, 8083)
 docker compose --profile apps --profile monitoring up -d --build   # + Prometheus и Grafana
+mvn -f payment-assistant/pom.xml verify               # ассистент (отдельная сборка; Ollama и Docker не нужны)
+mvn -f payment-assistant/pom.xml spring-boot:run      # порт 8084, нужны ядро и Ollama
+mvn -f payment-assistant/pom.xml test -Peval          # evals моделью, долго; не часть verify
 ```
 
 Ключи JWT: `scripts/gen-keys.sh` создаёт `keys/` (в `.gitignore`), пути задаются `JWT_PRIVATE_KEY_PATH` и `JWT_PUBLIC_KEY_PATH`. Остальные переменные и порты — в `AI_CONTEXT.md`, раздел 7, и в `.env.example`.
