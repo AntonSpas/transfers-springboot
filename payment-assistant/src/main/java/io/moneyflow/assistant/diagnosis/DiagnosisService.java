@@ -163,7 +163,8 @@ public class DiagnosisService {
         if (first.errors().isEmpty()) {
             return first.diagnosis();
         }
-        log.info("Разбор {}: первый ответ отклонён: {}", run.transfer().id(), first.errors());
+        log.info("Разбор {}: первый ответ отклонён: {}. Ответ модели: {}", run.transfer().id(), first.errors(),
+                describe(first.diagnosis()));
         // Разбор, уже прерванный по таймауту, не должен занимать модель второй попыткой
         if (Thread.currentThread().isInterrupted()) {
             throw new DiagnosisException(Reason.DIAGNOSIS_TIMEOUT, null);
@@ -172,9 +173,41 @@ public class DiagnosisService {
         if (second.errors().isEmpty()) {
             return second.diagnosis();
         }
-        log.warn("Разбор {}: второй ответ отклонён: {}", run.transfer().id(), second.errors());
+        log.warn("Разбор {}: второй ответ отклонён: {}. Ответ модели: {}", run.transfer().id(), second.errors(),
+                describe(second.diagnosis()));
         return new Diagnosis(DiagnosisCode.UNVERIFIED,
                 "Ответ модели не прошёл проверку по данным. Разберите перевод вручную.", List.of());
+    }
+
+    /**
+     * Ответ модели для лога отклонённой попытки: код, объяснение и доказательства, обрезанные до разумной длины.
+     * Нужен, чтобы по логу прогона видеть, чем модель обосновывает неверный код. В данных диагностики нет
+     * ключей, id пользователей, payload и текстов уведомлений, поэтому в объяснении их тоже нет.
+     */
+    static String describe(Diagnosis diagnosis) {
+        if (diagnosis == null) {
+            return "не разобран (причина выше)";
+        }
+        StringBuilder text = new StringBuilder("код ").append(diagnosis.code())
+                .append(", объяснение «").append(cut(diagnosis.explanation(), 300)).append("»");
+        int number = 0;
+        for (Evidence item : diagnosis.evidence()) {
+            if (++number > 6) {
+                text.append("; ещё ").append(diagnosis.evidence().size() - 6);
+                break;
+            }
+            text.append("; ").append(item.source()).append('.').append(cut(item.field(), 40)).append('=')
+                    .append(cut(item.value(), 60));
+        }
+        return text.toString();
+    }
+
+    private static String cut(String value, int max) {
+        if (value == null) {
+            return "";
+        }
+        String flat = value.replace('\n', ' ');
+        return flat.length() <= max ? flat : flat.substring(0, max) + "…";
     }
 
     /**
@@ -216,7 +249,7 @@ public class DiagnosisService {
         try {
             diagnosis = converter.convert(text);
         } catch (RuntimeException e) {
-            // Текст ответа в лог не пишется: в нём могут быть данные перевода; причина написана без значений
+            // Сырой текст не разобран, поэтому в лог идёт только причина: она написана без значений из ответа
             String problem = ResponseFormat.problem(text, jsonMapper);
             log.info("Ответ модели не разобран: {}", problem);
             return Attempt.rejected(text, problem);
