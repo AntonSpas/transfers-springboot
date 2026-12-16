@@ -30,6 +30,9 @@ jobs:
       # Docker на раннерах уже есть, поэтому Testcontainers работает.
       # -T 1C: модули собираются параллельно (по одному потоку на ядро); если появятся нестабильные тесты, уберите ключ.
       - run: mvn -B -T 1C verify
+      # payment-assistant не входит в корневой reactor: у него свой родительский pom (Spring Boot 4.2)
+      - name: payment-assistant
+        run: mvn -B -f payment-assistant/pom.xml verify
       # Отчёты упавших тестов: без них причину приходится искать в длинном логе
       - name: Отчёты тестов (только при падении)
         if: failure()

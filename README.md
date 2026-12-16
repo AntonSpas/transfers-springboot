@@ -7,6 +7,8 @@
 
 Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Apache Kafka · Testcontainers · Docker Compose
 
+Отдельно лежит [payment-assistant](#payment-assistant): помощник поддержки на Spring Boot 4.2, Spring AI 2.1, MCP и Ollama, который отвечает на вопрос «что случилось с переводом» и ничего не меняет.
+
 Репозиторий: https://github.com/AntonSpas/transfers-springboot · [Попробовать в Swagger UI](#попробовать-в-swagger-ui)
 
 Мониторинг и замеры: [дашборд Grafana](#мониторинг) (http://localhost:3000 после запуска с профилем `monitoring`), [результаты нагрузочного теста](docs/load-testing.md).
@@ -24,6 +26,7 @@ Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Apache Kafka · Testcontainers ·
 | Баланс должен совпадать с проводками | Двойная запись (ledger): `accounts.balance` остаётся материализованным столбцом, отложенный триггер проверяет баланс журнала на коммите, фоновая сверка с метриками и алертами ничего не исправляет сама | 81–88 |
 | Чтение баланса нагружает базу | Кэш в Redis: запись нового значения после коммита с проверкой `version` (Lua), владелец проверяется и при попадании, Redis необязателен; на `balance` ≈ +53% запросов/с, на записи (`transfers`) разницы за пределами шума нет | 92–97 |
 | Что происходит под нагрузкой | Prometheus, Grafana, алерты с тестами, сценарии k6 и замеры с оговорками | 71–80, 89–91, 97 |
+| Разобрать, что случилось с переводом | Агент на локальной модели читает три сервиса только через GET, ответ проверяет Java по полученным данным и таблице кодов; оценка на 19 случаях в `payment-assistant/README.md` | 108–115 |
 
 ## Архитектура
 
@@ -39,6 +42,10 @@ flowchart LR
     T -->|"REST /internal"| A
     T -->|события| K
     K --> N
+    P["payment-assistant<br/>только чтение, Ollama, MCP"]
+    P -.->|"GET /internal/diagnostics"| T
+    P -.->|"GET /internal/diagnostics"| A
+    P -.->|"GET /internal/diagnostics"| N
 ```
 
 ## Требования
@@ -364,6 +371,23 @@ curl -i -X POST localhost:8083/internal/notifications/$ID/retry -H 'X-Internal-T
 
 Известные ограничения: канал это заглушка; реальному провайдеру понадобится защита от повторной отправки; сообщения в DLT разбираются вручную. Причины решений: `docs/decisions.md`, пункты 46–60.
 
+## payment-assistant
+
+Помощник поддержки: по `transferId` отвечает, что случилось с переводом, одним кодом из таблицы (14 кодов), объяснением и доказательствами. Только читает данные и ничего не меняет. Отдельный проект на Spring Boot 4.2 и Spring AI 2.1, в корневой `pom.xml` не входит; порт 8084 на `127.0.0.1`, своей аутентификации нет. Модель `qwen3.5:9b` в Ollama. Устройство, запуск, схема, коды, результаты evals и ограничения: [`payment-assistant/README.md`](payment-assistant/README.md).
+
+- **Доступ к ядру.** Только `GET /internal/diagnostics/**` с заголовком `X-Diagnostics-Token` (`DIAGNOSTICS_API_TOKEN`, по умолчанию `diagnostics_dev_token`, один на три сервиса). Токен не открывает ничего другого, а `INTERNAL_API_TOKEN` не открывает диагностику. Пустое значение или совпадение с `INTERNAL_API_TOKEN` останавливает старт сервиса. В ответах диагностики нет ключей идемпотентности, id пользователей, payload событий, текста уведомлений и остатков.
+
+| Сервис | Эндпоинт диагностики |
+|---|---|
+| transfer-service | `GET /internal/diagnostics/transfers/{id}`: перевод и его события outbox |
+| account-service | `GET /internal/diagnostics/transfers/{transferId}/ledger`: журналы `TRANSFER` и `REVERSAL` с записями |
+| notification-service | `GET /internal/diagnostics/notifications?sourceEventId=`: уведомление по событию (пустой список, если его нет) |
+
+- **Эндпоинты ассистента.** `POST /diagnoses {"transferId": "..."}` (200 с диагнозом, 404 если перевода нет, 503 если Ollama недоступна, 504 по таймауту) и MCP на `/mcp` (три инструмента только на чтение; `.vscode/mcp.json` уже указывает на него).
+- **Запуск.** Ядро работает, Ollama запущена с `OLLAMA_FLASH_ATTENTION=1` и `OLLAMA_KV_CACHE_TYPE=q8_0` (подробности и причина в README ассистента), затем `mvn -f payment-assistant/pom.xml spring-boot:run`. В Compose ассистента нет.
+- **Проверка.** `mvn -f payment-assistant/pom.xml verify` (CI запускает отдельным шагом; Ollama и Docker не нужны). Прогон evals моделью: `mvn -f payment-assistant/pom.xml test -Peval`.
+- **Известные пределы.** Отказ в возврате в данных не виден; для `REVERSED` проверяется только событие возврата; уведомление без `toOwnerId` не отличить от потерянного; у старых переводов (события outbox удаляются через 7 дней) диагноз `INSUFFICIENT_DATA`. Коды можно вычислить правилами без модели: таблица служит эталоном для оценки агента. Причины решений: пункты 108–115.
+
 ## events-contract
 
 Модуль без зависимостей и логики: записи событий (`TransferCompletedEvent`, `TransferFailedEvent`, `TransferReversedEvent`),
@@ -515,6 +539,7 @@ docker compose run --rm k6 run -o experimental-prometheus-rw transfers.js
 - [x] Кэш баланса в Redis (решения 92–96): код, тесты, метрики и панели, `mvn verify` зелёный; замер чтения ≈ +53% запросов/с на `balance`, на записи (`transfers`) разницы за пределами шума нет (решение 97)
 - [ ] Сбой потребителя notification-service (2026-12-03, 2026-12-05): причина — ошибка Kafka 4.1.1 (KAFKA-19888), образ заменён на 4.1.2, добавлен алерт на неубывающее отставание (решения 98–99); что на 4.1.2 сбой не повторяется под нагрузкой, не проверено
 - [x] Комиссии и возврат перевода (решения 100–107): комиссия отправителя сверху, возврат целиком в ledger и в transfer-service (`REVERSED`), событие и уведомление, проверка сверки `reversal`, счётчики и панели; `mvn verify` зелёный, замер записи без цены за пределами шума (`docs/load-testing.md`, решение 106)
+- [x] payment-assistant (решения 108–115): диагностика в трёх сервисах, MCP-сервер, разбор моделью с проверкой ответа, 19 случаев evals, промпты v1 и v2 (по умолчанию v2); `mvn verify` обеих сборок зелёный; результаты прогонов и пределы в `payment-assistant/README.md`; ручная проверка MCP в Copilot agent mode пройдена
 
 Возможные дальнейшие улучшения:
 

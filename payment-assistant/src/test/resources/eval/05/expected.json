@@ -1,0 +1,4 @@
+{
+  "code": "PENDING_RETRY_EXHAUSTED",
+  "description": "PENDING, попытки исчерпаны (retryExhaustedAt), журнала нет"
+}

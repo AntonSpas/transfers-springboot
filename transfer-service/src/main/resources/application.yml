@@ -69,6 +69,11 @@ springdoc:
   override-with-generic-response: false
 
 app:
+  # Диагностика только на чтение: GET /internal/diagnostics/** с заголовком X-Diagnostics-Token.
+  # Пустое значение или совпадение с INTERNAL_API_TOKEN останавливает старт. В логи не попадает.
+  diagnostics:
+    api-token: ${DIAGNOSTICS_API_TOKEN:diagnostics_dev_token}
+
   jwt:
     # Путь к public.pem (X.509 PEM). Значения по умолчанию нет: пустой путь останавливает старт
     # с понятным сообщением. Закрытого ключа у этого сервиса нет и быть не должно.

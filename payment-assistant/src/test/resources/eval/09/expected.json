@@ -1,0 +1,4 @@
+{
+  "code": "INSUFFICIENT_DATA",
+  "description": "account-service не ответил (нет ledger.json): журналы неизвестны"
+}

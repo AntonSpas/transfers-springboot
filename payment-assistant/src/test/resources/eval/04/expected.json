@@ -1,0 +1,4 @@
+{
+  "code": "MONEY_MOVED_STATUS_PENDING",
+  "description": "PENDING, а журнал TRANSFER уже есть: деньги ушли, статус не обновлён"
+}

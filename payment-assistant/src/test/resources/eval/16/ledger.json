@@ -1,0 +1,61 @@
+{
+  "transferId": "00000010-0000-4000-8000-000000000001",
+  "journals": [
+    {
+      "id": "00000010-0000-4000-8000-000000000003",
+      "kind": "TRANSFER",
+      "reversesJournalId": null,
+      "createdAt": "2026-12-01T10:00:00Z",
+      "entries": [
+        {
+          "id": "00000010-0000-4000-8000-00000000001e",
+          "accountId": "00000010-0000-4000-8000-000000000005",
+          "systemAccount": null,
+          "direction": "DEBIT",
+          "amount": "10.1100",
+          "currency": "USD"
+        },
+        {
+          "id": "00000010-0000-4000-8000-00000000001f",
+          "accountId": "00000010-0000-4000-8000-000000000006",
+          "systemAccount": null,
+          "direction": "CREDIT",
+          "amount": "10.0000",
+          "currency": "USD"
+        },
+        {
+          "id": "00000010-0000-4000-8000-000000000020",
+          "accountId": null,
+          "systemAccount": "FEES",
+          "direction": "CREDIT",
+          "amount": "0.1100",
+          "currency": "USD"
+        }
+      ]
+    },
+    {
+      "id": "00000010-0000-4000-8000-000000000008",
+      "kind": "REVERSAL",
+      "reversesJournalId": "00000010-0000-4000-8000-000000000003",
+      "createdAt": "2026-12-01T10:00:00Z",
+      "entries": [
+        {
+          "id": "00000010-0000-4000-8000-000000000050",
+          "accountId": "00000010-0000-4000-8000-000000000006",
+          "systemAccount": null,
+          "direction": "DEBIT",
+          "amount": "10.0000",
+          "currency": "USD"
+        },
+        {
+          "id": "00000010-0000-4000-8000-000000000051",
+          "accountId": "00000010-0000-4000-8000-000000000005",
+          "systemAccount": null,
+          "direction": "CREDIT",
+          "amount": "10.0000",
+          "currency": "USD"
+        }
+      ]
+    }
+  ]
+}

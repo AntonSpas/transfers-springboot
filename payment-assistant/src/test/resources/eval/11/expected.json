@@ -1,0 +1,4 @@
+{
+  "code": "EVENT_NOT_PUBLISHED",
+  "description": "Событие TransferCompleted ещё не опубликовано, но и не отложено"
+}

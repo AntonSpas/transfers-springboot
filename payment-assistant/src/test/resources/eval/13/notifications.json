@@ -1,0 +1,15 @@
+{
+  "0000000d-0000-4000-8000-000000000002": [
+    {
+      "id": "0000000d-0000-4000-8000-000000000004",
+      "type": "TRANSFER_COMPLETED",
+      "status": "FAILED",
+      "attempts": 5,
+      "nextAttemptAt": null,
+      "sentAt": null,
+      "sendingUntil": null,
+      "lastError": "SMTP 550: ящик не существует",
+      "createdAt": "2026-12-01T10:00:00Z"
+    }
+  ]
+}
