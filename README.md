@@ -9,7 +9,7 @@ Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Apache Kafka · Testcontainers ·
 
 Отдельно лежит [payment-assistant](#payment-assistant): помощник поддержки на Spring Boot 4.2, Spring AI 2.1, MCP и Ollama, который отвечает на вопрос «что случилось с переводом» и ничего не меняет.
 
-Репозиторий: https://github.com/AntonSpas/transfers-springboot · [Попробовать в Swagger UI](#попробовать-в-swagger-ui)
+Репозиторий: https://github.com/AntonSpas/transfers-springboot · [Попробовать за 5 минут](#попробовать-за-5-минут) · [Попробовать в Swagger UI](#попробовать-в-swagger-ui)
 
 Мониторинг и замеры: [дашборд Grafana](#мониторинг) (http://localhost:3000 после запуска с профилем `monitoring`), [результаты нагрузочного теста](docs/load-testing.md).
 
@@ -46,6 +46,79 @@ flowchart LR
     P -.->|"GET /internal/diagnostics"| T
     P -.->|"GET /internal/diagnostics"| A
     P -.->|"GET /internal/diagnostics"| N
+```
+
+## Как проходит перевод
+
+Успешный перевод от запроса клиента до отправки уведомления. Вызов account-service идёт вне транзакций transfer-service, а событие пишется в одной транзакции со статусом.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Клиент
+    participant T as transfer-service
+    participant TD as transfer_db
+    participant A as account-service
+    participant AD as account_db
+    participant K as Kafka
+    participant N as notification-service
+    participant ND as notification_db
+
+    C->>T: POST /transfers (JWT, Idempotency-Key)
+    T->>TD: перевод в статусе PENDING (короткая транзакция)
+    T->>A: POST /internal/transfers (transferId, X-Internal-Token)
+    rect rgba(127, 127, 127, 0.12)
+        Note over A,AD: одна транзакция
+        A->>AD: блокировка обоих счетов в порядке id
+        A->>AD: балансы и проводки
+        A->>AD: журнал ledger TRANSFER с записями
+    end
+    A-->>T: выполнено (fee, toOwnerId)
+    rect rgba(127, 127, 127, 0.12)
+        Note over T,TD: одна транзакция
+        T->>TD: PENDING → COMPLETED
+        T->>TD: TransferCompleted в outbox_events
+    end
+    T-->>C: 201, COMPLETED
+
+    Note over T,K: асинхронно, по расписанию
+    T->>TD: выбрать неопубликованные события
+    T->>K: transfers.events.v1 (ключ = id перевода)
+    T->>TD: published_at
+
+    K->>N: TransferCompleted
+    N->>ND: уведомление NEW (дубль события отсекается)
+    N-->>K: коммит смещения после записи в БД
+
+    Note over N,ND: dispatcher, по расписанию
+    N->>ND: NEW → SENDING (аренда)
+    N->>N: отправка через канал (сейчас запись в лог)
+    N->>ND: SENDING → SENT
+```
+
+Если account-service не ответил определённо, клиент получает 202, а перевод остаётся `PENDING`: фоновая задача повторит вызов с тем же `transferId`. Если денег не хватает, перевод становится `FAILED`, и уведомление получает отправитель.
+
+Возврат идёт по той же схеме: сначала деньги в account-service, затем статус и событие одной транзакцией.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Клиент
+    participant T as transfer-service
+    participant A as account-service
+    participant K as Kafka
+    participant N as notification-service
+
+    C->>T: POST /transfers/{id}/reversal
+    T->>T: перевод свой и в статусе COMPLETED
+    T->>A: POST /internal/transfers/{id}/reversal
+    A->>A: одна транзакция: обратные проводки, журнал ledger REVERSAL
+    A-->>T: выполнено (повтор вернёт тот же результат)
+    T->>T: одна транзакция: COMPLETED → REVERSED, TransferReversed в outbox
+    T-->>C: 201, REVERSED
+    T->>K: публикация из outbox
+    K->>N: TransferReversed
+    N->>N: уведомление получателю исходного перевода, затем отправка
 ```
 
 ## Требования
@@ -85,6 +158,35 @@ curl http://localhost:8083/actuator/health
 (`down` с `--profile apps` удаляет и инфраструктуру с общей сетью, а `restart: unless-stopped` поднимет контейнеры снова после перезапуска Docker).
 
 Порт хоста 8081 один: если контейнер account-service запущен, то `mvn spring-boot:run` на этом же порту не стартует. Остановите контейнер или задайте другой порт: `SERVER_PORT=8091`.
+
+## Попробовать за 5 минут
+
+Нужны Docker с Compose v2 и ключи JWT. Первая сборка образов занимает дополнительное время.
+
+```bash
+# 1. Ключи JWT (один раз; на Windows из Git Bash)
+./scripts/gen-keys.sh
+
+# 2. Всё в контейнерах, вместе с Prometheus и Grafana
+docker compose --profile apps --profile monitoring up -d --build
+
+# 3. Когда сервисы стали healthy (docker compose ps): демо-данные
+docker compose run --rm k6 run demo-seed.js
+```
+
+Скрипт создаст трёх пользователей и переводы в статусах `COMPLETED`, `FAILED` (нет денег) и `REVERSED`, а в конце напечатает их id, логины и готовую команду для ассистента. Запускать можно сколько угодно раз: у каждого запуска свои пользователи.
+
+Что посмотреть:
+
+- **Swagger UI:** http://localhost:8082/swagger-ui.html. Войдите напечатанным пользователем через `POST /auth/login` в [account-service](http://localhost:8081/swagger-ui.html), вставьте токен в **Authorize** и откройте `GET /transfers/{id}` с id из вывода.
+- **Уведомления:** `docker compose logs notification-service`.
+- **Grafana:** http://localhost:3000, пользователь `admin`, пароль по умолчанию `grafana_dev_password`.
+- **Ассистент:** команда из вывода скрипта разбирает отказанный перевод. Ассистент в Compose не входит, ему нужны Ollama и отдельный запуск, см. [payment-assistant](#payment-assistant).
+
+Дополнительно:
+
+- **Комиссия:** задайте `TRANSFER_FEE_PERCENT=1` в `.env`, выполните `docker compose --profile apps up -d account-service` и запустите скрипт снова.
+- **Перевод в `PENDING`:** `docker compose run --rm k6 run -e PENDING=true demo-seed.js`. Скрипт попросит остановить account-service из второго терминала и скажет, когда запустить его обратно.
 
 ## Попробовать в Swagger UI
 
