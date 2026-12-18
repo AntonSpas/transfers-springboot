@@ -23,10 +23,12 @@ public class AuthController {
 
     private final AuthService authService;
     private final RefreshCookies cookies;
+    private final AuthRateLimits rateLimits;
 
-    public AuthController(AuthService authService, RefreshCookies cookies) {
+    public AuthController(AuthService authService, RefreshCookies cookies, AuthRateLimits rateLimits) {
         this.authService = authService;
         this.cookies = cookies;
+        this.rateLimits = rateLimits;
     }
 
     /** Регистрация и вход одним шагом: access-токен в теле, refresh-токен в cookie. */
@@ -36,9 +38,13 @@ public class AuthController {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "409", description = "EMAIL_ALREADY_REGISTERED",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED: слишком много запросов, повторить через Retry-After секунд",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request,
+                                                 HttpServletRequest httpRequest,
                                                  HttpServletResponse response) {
+        rateLimits.register(httpRequest);
         AuthSession session = authService.register(request.email(), request.password());
         cookies.set(response, session.refreshToken());
         return ResponseEntity.status(HttpStatus.CREATED).body(session.response());
@@ -50,8 +56,12 @@ public class AuthController {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "401", description = "INVALID_CREDENTIALS: неизвестный email или неверный пароль",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED: слишком много запросов, повторить через Retry-After секунд",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
     @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
+    public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest,
+                              HttpServletResponse response) {
+        rateLimits.login(httpRequest, request.email());
         AuthSession session = authService.login(request.email(), request.password());
         cookies.set(response, session.refreshToken());
         return session.response();
@@ -66,8 +76,11 @@ public class AuthController {
     @ApiResponse(responseCode = "401", description = "INVALID_REFRESH_TOKEN: cookie нет, токен неизвестен, просрочен, "
             + "уже использован или отозван (cookie при этом удаляется)",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED: слишком много запросов, повторить через Retry-After секунд",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
     @PostMapping("/refresh")
     public AuthResponse refresh(HttpServletRequest request, HttpServletResponse response) {
+        rateLimits.refresh(request);
         try {
             AuthSession session = authService.refresh(cookies.read(request));
             cookies.set(response, session.refreshToken());

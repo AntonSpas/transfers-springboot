@@ -85,7 +85,7 @@ class OpenApiTest extends IntegrationTestBase {
         assertThat(names(operation(docs, "/accounts", "post").path("responses")))
                 .containsExactlyInAnyOrder("201", "400", "401", "422");
         assertThat(names(operation(docs, "/auth/register", "post").path("responses")))
-                .containsExactlyInAnyOrder("201", "400", "409");
+                .containsExactlyInAnyOrder("201", "400", "409", "429");
     }
 
     private JsonNode apiDocs() throws Exception {

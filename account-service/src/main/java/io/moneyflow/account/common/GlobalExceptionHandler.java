@@ -35,6 +35,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(ApiError.of(ex.getStatus().value(), ex.getCode(), ex.getMessage()));
     }
 
+    /** 429 с Retry-After: через сколько секунд окно ограничения освободится. */
+    @ExceptionHandler(io.moneyflow.account.ratelimit.RateLimitExceededException.class)
+    public ResponseEntity<ApiError> handleRateLimited(io.moneyflow.account.ratelimit.RateLimitExceededException ex) {
+        return ResponseEntity.status(ex.getStatus())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.getRetryAfterSeconds()))
+                .body(ApiError.of(ex.getStatus().value(), ex.getCode(), ex.getMessage()));
+    }
+
     /**
      * Временный сбой из-за конкуренции: не дождались блокировки (lock_timeout в Postgres), взаимная блокировка,
      * конфликт версий @Version. Операция не выполнена и ничего не изменила, поэтому её можно повторить.

@@ -56,9 +56,13 @@ import java.util.function.IntFunction;
  *
  * <p>Redis (кэш баланса) тоже один контейнер на прогон. Таймаут команд в тестах 1 с вместо 200 мс из application.yml:
  * медленная машина не должна давать ложные ошибки кэша. Тест недоступности ставит контейнер на паузу.
+ *
+ * <p>Ограничение частоты в общем контексте выключено: тесты регистрируются и входят сотни раз с одного адреса.
+ * Правила проверяют {@code RateLimiterTest} и {@code AuthRateLimitApiTest}: они собирают лимитер с нужными числами
+ * поверх того же Redis, не заводя второй контекст (а с ним вторую пару контейнеров).
  */
 @SpringBootTest(properties = {"app.ledger.reconciliation.enabled=false", "spring.data.redis.timeout=1s",
-        "app.fees.transfer.percent=0"})
+        "app.fees.transfer.percent=0", "app.rate-limit.enabled=false"})
 @AutoConfigureMockMvc
 @Import({PostgresTestConfig.class, RedisTestConfig.class, JwtTestConfig.class})
 public abstract class IntegrationTestBase {
