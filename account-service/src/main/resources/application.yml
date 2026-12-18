@@ -67,6 +67,10 @@ app:
     private-key-path: ${JWT_PRIVATE_KEY_PATH:}
     public-key-path: ${JWT_PUBLIC_KEY_PATH:}
     access-token-ttl: 15m
+  refresh-token:
+    # Срок одного refresh-токена и предельный срок цепочки от входа по паролю (ротация его не продлевает).
+    ttl: ${REFRESH_TOKEN_TTL:7d}
+    max-lifetime: ${REFRESH_TOKEN_MAX_LIFETIME:30d}
   ledger:
     reconciliation:
       # Периодическая сверка ledger с балансами (только чтение, ничего не исправляет); false отключает запуск по расписанию.
