@@ -21,6 +21,7 @@ import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.listener.MessageListenerContainer;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,7 +67,7 @@ class TransferEventsListenerTest extends IntegrationTestBase {
     }
 
     @Test
-    void completedMessageCreatesNotificationForRecipient() {
+    void completedMessageCreatesNotificationsForRecipientAndSender() {
         UUID eventId = UUID.randomUUID();
         UUID initiator = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
@@ -74,11 +75,17 @@ class TransferEventsListenerTest extends IntegrationTestBase {
 
         listener.onMessage(TestEvents.record(EventTypes.TRANSFER_COMPLETED, event.transferId().toString(), json(event)));
 
-        Notification n = repository.findBySourceEventId(eventId).orElseThrow();
-        assertThat(n.getUserId()).isEqualTo(recipient);
-        assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_COMPLETED);
-        assertThat(n.getMessage()).isEqualTo(TestEvents.COMPLETED_MESSAGE);
-        assertThat(n.getStatus()).isEqualTo(NotificationStatus.NEW);
+        List<Notification> list = repository.findBySourceEventId(eventId);
+        assertThat(list).hasSize(2);
+        Notification toRecipient = list.get(0);
+        assertThat(toRecipient.getUserId()).isEqualTo(recipient);
+        assertThat(toRecipient.getType()).isEqualTo(NotificationType.TRANSFER_COMPLETED);
+        assertThat(toRecipient.getMessage()).isEqualTo(TestEvents.COMPLETED_MESSAGE);
+        assertThat(toRecipient.getStatus()).isEqualTo(NotificationStatus.NEW);
+        Notification toSender = list.get(1);
+        assertThat(toSender.getUserId()).isEqualTo(initiator);
+        assertThat(toSender.getType()).isEqualTo(NotificationType.TRANSFER_SENT);
+        assertThat(toSender.getMessage()).isEqualTo(TestEvents.SENT_MESSAGE);
     }
 
     @Test
@@ -89,30 +96,34 @@ class TransferEventsListenerTest extends IntegrationTestBase {
 
         listener.onMessage(TestEvents.record(EventTypes.TRANSFER_FAILED, event.transferId().toString(), json(event)));
 
-        Notification n = repository.findBySourceEventId(eventId).orElseThrow();
+        Notification n = repository.findBySourceEventId(eventId).getFirst();
         assertThat(n.getUserId()).isEqualTo(initiator);
         assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_FAILED);
         assertThat(n.getMessage()).isEqualTo(TestEvents.FAILED_INSUFFICIENT_FUNDS_MESSAGE);
     }
 
     @Test
-    void sameMessageDeliveredTwiceCreatesOneNotification() {
+    void sameMessageDeliveredTwiceCreatesNoMoreNotifications() {
         var event = TestEvents.completed(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         String key = event.transferId().toString();
 
         listener.onMessage(TestEvents.record(EventTypes.TRANSFER_COMPLETED, key, json(event)));
         listener.onMessage(TestEvents.record(EventTypes.TRANSFER_COMPLETED, key, json(event)));
 
-        assertThat(count()).isEqualTo(1);
+        assertThat(count()).isEqualTo(2);
     }
 
     @Test
-    void oldEventWithoutToOwnerIdIsConsumedWithoutNotification() {
-        var event = TestEvents.completed(UUID.randomUUID(), UUID.randomUUID(), null);
+    void oldEventWithoutToOwnerIdIsConsumedAndNotifiesOnlyTheSender() {
+        UUID initiator = UUID.randomUUID();
+        var event = TestEvents.completed(UUID.randomUUID(), initiator, null);
 
         listener.onMessage(TestEvents.record(EventTypes.TRANSFER_COMPLETED, event.transferId().toString(), json(event)));
 
-        assertThat(count()).isZero();
+        assertThat(count()).isEqualTo(1);
+        Notification n = repository.findBySourceEventId(event.eventId()).getFirst();
+        assertThat(n.getUserId()).isEqualTo(initiator);
+        assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_SENT);
     }
 
     @Test

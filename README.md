@@ -394,9 +394,9 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 
 Читает события переводов из топика `transfers.events.v1` и создаёт уведомления, затем «отправляет» их через заменяемый канал. Публичного API у сервиса нет: только `/actuator/health`, `/actuator/prometheus` и внутреннее `/internal/**`, порт 8083.
 
-- **Кому и что.** `TransferCompleted`: владельцу счёта зачисления (`toOwnerId`): «Вам поступил перевод {amount} {currency}»; если `toOwnerId` нет (событие старого формата), уведомления нет. `TransferFailed`: инициатору перевода: «Перевод {amount} {currency} не выполнен: {причина}». Отправителю об успешном переводе уведомление не приходит.
+- **Кому и что.** `TransferCompleted`: владельцу счёта зачисления (`toOwnerId`): «Вам поступил перевод {amount} {currency}»; если `toOwnerId` нет (событие старого формата), этого уведомления нет. Отправителю (`initiatorId`) об успехе приходит `TRANSFER_SENT`: «Перевод {amount} {currency} выполнен», а при ненулевой комиссии «…, комиссия {fee} {currency}». Если отправитель и получатель один пользователь (перевод между своими счетами), уведомление одно, как отправителю. `TransferFailed`: инициатору перевода: «Перевод {amount} {currency} не выполнен: {причина}».
 - **Возврат.** `TransferReversed`: получателю исходного перевода (`toOwnerId`), у которого сумма списана, тип `TRANSFER_REVERSED`; без `toOwnerId` уведомления нет. Выкатывайте notification-service раньше transfer-service: старый потребитель отправит неизвестный тип в DLT.
-- **Дубли.** На одно событие ровно одно уведомление: `UNIQUE (source_event_id)` и `INSERT ... ON CONFLICT DO NOTHING`. Повторная доставка того же `eventId` ничего не меняет.
+- **Дубли.** На одно событие не больше одного уведомления на пользователя (успешный перевод даёт два: получателю и отправителю): `UNIQUE (source_event_id, user_id)` и `INSERT ... ON CONFLICT DO NOTHING`. Повторная доставка того же `eventId` ничего не меняет.
 - **Ошибки.** Битое или неизвестное сообщение (нет заголовка `event-type`, невалидный JSON, нет обязательных полей) сразу уходит в `transfers.events.v1.DLT`. Остальные ошибки (например, недоступна БД) повторяются: 10 повторов с паузами 1, 2, 4, 8, 16 с и пять по 30 с (всего 181 с плюс время попыток), затем сообщение тоже уходит в DLT. Пока идут повторы, партиция стоит: так сохраняется порядок событий одного перевода.
 - **Отправка.** Dispatcher раз в секунду захватывает до 100 уведомлений (`NEW`, срок которых наступил, и `SENDING` с истёкшей арендой), ставит им `SENDING` на `lease` (2 мин), вызывает `NotificationChannel` вне транзакции и записывает итог каждого: `SENT` (и `sent_at`) либо повтор. Канал по умолчанию пишет строку в лог. Доставка at-least-once: после падения посреди отправки уведомление может уйти повторно.
 - **Повторы отправки.** Всего 5 попыток с паузами 10, 20, 40 и 80 с, затем `FAILED`; причина в `last_error`. Параметры: `app.dispatch.retry.*`.
@@ -483,7 +483,7 @@ curl -i -X POST localhost:8083/internal/notifications/$ID/retry -H 'X-Internal-T
 |---|---|
 | transfer-service | `GET /internal/diagnostics/transfers/{id}`: перевод и его события outbox |
 | account-service | `GET /internal/diagnostics/transfers/{transferId}/ledger`: журналы `TRANSFER` и `REVERSAL` с записями |
-| notification-service | `GET /internal/diagnostics/notifications?sourceEventId=`: уведомление по событию (пустой список, если его нет) |
+| notification-service | `GET /internal/diagnostics/notifications?sourceEventId=`: уведомления по событию: от 0 до 2 элементов (пустой список, если их нет) |
 
 - **Эндпоинты ассистента.** `POST /diagnoses {"transferId": "..."}` (200 с диагнозом, 404 если перевода нет, 503 если Ollama недоступна, 504 по таймауту) и MCP на `/mcp` (три инструмента только на чтение; `.vscode/mcp.json` уже указывает на него).
 - **Запуск.** Ядро работает, Ollama запущена с `OLLAMA_FLASH_ATTENTION=1` и `OLLAMA_KV_CACHE_TYPE=q8_0` (подробности и причина в README ассистента), затем `mvn -f payment-assistant/pom.xml spring-boot:run`. В Compose ассистента нет.
@@ -631,7 +631,7 @@ docker compose run --rm k6 run -o experimental-prometheus-rw transfers.js
 - [x] JWT-аутентификация в account-service: регистрация, вход, RS256, владение счетами, `initiatorId` во внутреннем переводе
 - [x] transfer-service: JWT по публичному ключу, идемпотентные переводы, вызов account-service с таймаутами и повтором, `GET /transfers/{id}`, фоновое добивание `PENDING`
 - [x] transfer-service: outbox (событие в транзакции финализации), публикация в Kafka (`transfers.events.v1`), тесты на Testcontainers с Kafka
-- [x] notification-service: потребитель событий, защита от дублей (`UNIQUE (source_event_id)`), повторы и DLT, dispatcher с заменяемым каналом, тесты на Testcontainers с Kafka
+- [x] notification-service: потребитель событий, защита от дублей (`UNIQUE (source_event_id, user_id)`), повторы и DLT, dispatcher с заменяемым каналом, тесты на Testcontainers с Kafka
 - [x] Доработки надёжности: видимость и повторы в notification-service, «парковка» и очистка outbox, предел добивания `PENDING`, точность суммы, `GET /accounts` (решения 57–68)
 - [x] Ручная проверка доработок по чек-листам выше
 - [x] OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70)

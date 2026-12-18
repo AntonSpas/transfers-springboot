@@ -20,7 +20,7 @@ import java.util.UUID;
  * иначе {@code save()} сначала делал бы лишний {@code SELECT}. Связи с другими сервисами хранятся как {@code UUID}
  * (в {@code notification_db} нет таблицы пользователей). Наружу сущность не отдаётся.
  *
- * <p>Новые записи создаёт {@link NotificationRepository#insertIfAbsent} (дедупликация по {@code source_event_id}),
+ * <p>Новые записи создаёт {@link NotificationRepository#insertIfAbsent} (дедупликация по паре {@code source_event_id, user_id}),
  * а не {@code save()}; конструктор нужен для тестов и для будущего кода, которому дедупликация не требуется.
  */
 @Entity

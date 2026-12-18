@@ -95,6 +95,22 @@ class NotificationDiagnosticsHttpTest {
     }
 
     @Test
+    void returnsBothNotificationsOfASuccessfulTransfer() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        repository.save(new Notification(UUID.randomUUID(), UUID.randomUUID(), NotificationType.TRANSFER_SENT,
+                "отправителю", eventId, T0));
+        repository.save(new Notification(UUID.randomUUID(), UUID.randomUUID(), NotificationType.TRANSFER_COMPLETED,
+                "получателю", eventId, T0));
+
+        JsonNode list = objectMapper.readTree(diagnose(eventId).body());
+
+        assertThat(list.size()).isEqualTo(2);
+        assertThat(list.get(0).path("type").asText()).isEqualTo("TRANSFER_COMPLETED");
+        assertThat(list.get(1).path("type").asText()).isEqualTo("TRANSFER_SENT");
+        assertThat(list.toString()).doesNotContain("отправителю").doesNotContain("получателю");
+    }
+
+    @Test
     void missingOrMalformedSourceEventIdGives400() throws Exception {
         for (String query : List.of("", "?sourceEventId=not-a-uuid")) {
             assertThat(send("GET", PATH + query, InternalApiTokenFilter.DIAGNOSTICS_HEADER, diagnostics.apiToken())

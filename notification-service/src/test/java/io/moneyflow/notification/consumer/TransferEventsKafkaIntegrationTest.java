@@ -38,7 +38,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -117,10 +116,15 @@ class TransferEventsKafkaIntegrationTest extends KafkaIntegrationTestBase {
 
     // ---------- ожидание результата ----------
 
-    private Notification awaitNotification(UUID eventId) {
+    /** Все уведомления события (оно обрабатывается одной транзакцией, поэтому они появляются разом). */
+    private List<Notification> awaitNotifications(UUID eventId) {
         return await().atMost(TIMEOUT).pollInterval(Duration.ofMillis(100))
-                .until(() -> repository.findBySourceEventId(eventId), Optional::isPresent)
-                .orElseThrow();
+                .until(() -> repository.findBySourceEventId(eventId), list -> !list.isEmpty());
+    }
+
+    /** Первое по порядку уведомление события: у TransferCompleted это уведомление получателю. */
+    private Notification awaitNotification(UUID eventId) {
+        return awaitNotifications(eventId).getFirst();
     }
 
     private int countBySourceEvent(UUID eventId) {
@@ -211,17 +215,21 @@ class TransferEventsKafkaIntegrationTest extends KafkaIntegrationTestBase {
     // ---------- успешная обработка ----------
 
     @Test
-    void completedEventCreatesNotificationForRecipient() throws Exception {
+    void completedEventCreatesNotificationsForRecipientAndSender() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID initiator = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
 
         publish(TestEvents.completed(eventId, initiator, recipient));
 
-        Notification n = awaitNotification(eventId);
-        assertThat(n.getUserId()).isEqualTo(recipient);
-        assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_COMPLETED);
-        assertThat(n.getMessage()).isEqualTo(TestEvents.COMPLETED_MESSAGE);
+        List<Notification> list = awaitNotifications(eventId);
+        assertThat(list).hasSize(2);
+        assertThat(list.get(0).getUserId()).isEqualTo(recipient);
+        assertThat(list.get(0).getType()).isEqualTo(NotificationType.TRANSFER_COMPLETED);
+        assertThat(list.get(0).getMessage()).isEqualTo(TestEvents.COMPLETED_MESSAGE);
+        assertThat(list.get(1).getUserId()).isEqualTo(initiator);
+        assertThat(list.get(1).getType()).isEqualTo(NotificationType.TRANSFER_SENT);
+        assertThat(list.get(1).getMessage()).isEqualTo(TestEvents.SENT_MESSAGE);
     }
 
     @Test
@@ -245,13 +253,14 @@ class TransferEventsKafkaIntegrationTest extends KafkaIntegrationTestBase {
 
         dispatcher.runOnce();
 
-        Notification n = repository.findBySourceEventId(eventId).orElseThrow();
-        assertThat(n.getStatus()).isEqualTo(NotificationStatus.SENT);
-        assertThat(n.getSentAt()).isNotNull();
+        assertThat(repository.findBySourceEventId(eventId)).hasSize(2).allSatisfy(n -> {
+            assertThat(n.getStatus()).isEqualTo(NotificationStatus.SENT);
+            assertThat(n.getSentAt()).isNotNull();
+        });
     }
 
     @Test
-    void sameEventPublishedTwiceCreatesOneNotificationAndNothingGoesToDlt() throws Exception {
+    void sameEventPublishedTwiceCreatesNoExtraNotificationsAndNothingGoesToDlt() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         TransferCompletedEvent event = TestEvents.completed(eventId, UUID.randomUUID(), recipient);
@@ -265,12 +274,12 @@ class TransferEventsKafkaIntegrationTest extends KafkaIntegrationTestBase {
 
         awaitNotification(markerId);
 
-        assertThat(countBySourceEvent(eventId)).isEqualTo(1);
+        assertThat(countBySourceEvent(eventId)).isEqualTo(2);
         assertThat(readDlt(Set.of(key), 0, Duration.ofSeconds(2))).isEmpty();
     }
 
     @Test
-    void eventWithoutToOwnerIdIsConsumedAndDoesNotBlockTheNextMessage() throws Exception {
+    void eventWithoutToOwnerIdIsConsumedNotifiesOnlySenderAndDoesNotBlockTheNextMessage() throws Exception {
         UUID oldEventId = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         TransferCompletedEvent oldEvent = TestEvents.completed(oldEventId, UUID.randomUUID(), null);
@@ -284,7 +293,8 @@ class TransferEventsKafkaIntegrationTest extends KafkaIntegrationTestBase {
         Notification marker = awaitNotification(markerId);
 
         assertThat(marker.getUserId()).isEqualTo(recipient);
-        assertThat(repository.findBySourceEventId(oldEventId)).isEmpty();
+        assertThat(repository.findBySourceEventId(oldEventId)).extracting(Notification::getType)
+                .containsExactly(NotificationType.TRANSFER_SENT);
         assertThat(readDlt(Set.of(key), 0, Duration.ofSeconds(2))).isEmpty();
     }
 

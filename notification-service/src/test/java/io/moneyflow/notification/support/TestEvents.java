@@ -22,6 +22,8 @@ import java.util.UUID;
 public final class TestEvents {
 
     public static final String COMPLETED_MESSAGE = "Вам поступил перевод 100.55 EUR";
+    /** Отправителю по событию {@link #completed} (сумма 100.55 EUR, комиссия 1.01). */
+    public static final String SENT_MESSAGE = "Перевод 100.55 EUR выполнен, комиссия 1.01 EUR";
     public static final String FAILED_INSUFFICIENT_FUNDS_MESSAGE = "Перевод 25.75 EUR не выполнен: недостаточно средств";
 
     private TestEvents() {

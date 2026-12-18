@@ -16,26 +16,26 @@ import java.util.UUID;
 
 /**
  * Превращает событие перевода в уведомление. Один вызов = одна транзакция БД: смещение Kafka коммитится
- * только после её успеха, а повторная доставка того же события отсекается по {@code UNIQUE (source_event_id)}.
+ * только после её успеха, а повторная доставка того же события отсекается по {@code UNIQUE (source_event_id, user_id)}.
  *
  * <p>Событие без обязательных данных отклоняется {@link EventParseException} (сразу в DLT). Разбор сообщения
  * проверяет те же поля раньше; здесь это страховка, чтобы дефект данных не превратился в {@code NullPointerException},
  * который считается багом и повторяется.
  *
- * <p>Ограничение схемы V1: одно событие = одно уведомление. Об успехе уведомляется получатель
- * ({@code toOwnerId}), о неудаче инициатор. Уведомить об успехе ещё и инициатора можно только после миграции V2
- * (уникальность {@code (source_event_id, user_id)}).
+ * <p>Одно событие даёт не больше одного уведомления на пользователя ({@code UNIQUE (source_event_id, user_id)}, V4).
+ * Об успехе уведомляются получатель ({@code toOwnerId}) и отправитель ({@code initiatorId}), о неудаче и о возврате
+ * по одному адресату (инициатор и получатель соответственно).
  */
 @Service
 public class NotificationService {
 
     /** Что произошло с событием; потребитель на результат не опирается, он нужен логам и тестам. */
     public enum Outcome {
-        /** Уведомление создано. */
+        /** Создано хотя бы одно уведомление. */
         CREATED,
-        /** Для события уже есть уведомление (повторная доставка), ничего не изменено. */
+        /** Все уведомления по событию уже есть (повторная доставка), ничего не изменено. */
         DUPLICATE,
-        /** Получателя нет (старое событие без {@code toOwnerId}), уведомление не создаётся. */
+        /** Адресата нет (у события нет ни {@code toOwnerId}, ни {@code initiatorId}), уведомление не создаётся. */
         NO_RECIPIENT
     }
 
@@ -49,20 +49,38 @@ public class NotificationService {
         this.clock = clock;
     }
 
+    /**
+     * Успешный перевод: получатель ({@code toOwnerId}) узнаёт о поступлении, отправитель ({@code initiatorId}) о том, что
+     * перевод выполнен (с комиссией, если она есть). Если отправитель и получатель один пользователь (перевод между своими
+     * счетами), уведомление одно, как отправителю: «поступил перевод» человеку, который перевёл сам себе, только запутало бы.
+     * События старого формата без {@code toOwnerId} дают только уведомление отправителю; без обоих адресатов уведомлений нет.
+     *
+     * @return {@code CREATED}, если создано хотя бы одно уведомление; {@code DUPLICATE}, если все уже были
+     *         (повторная доставка); {@code NO_RECIPIENT}, если уведомлять некого
+     */
     @Transactional
     public Outcome handle(TransferCompletedEvent event) {
         require(event, "event");
-        if (event.toOwnerId() == null) {
+        if (event.toOwnerId() == null && event.initiatorId() == null) {
             // Контракт только расширяется: события до появления toOwnerId его не содержат. Это не ошибка.
-            log.info("Событие {} (перевод {}) без toOwnerId: получателя нет, уведомление не создаётся",
+            log.info("Событие {} (перевод {}) без toOwnerId и initiatorId: уведомлять некого",
                     event.eventId(), event.transferId());
             return Outcome.NO_RECIPIENT;
         }
         require(event.eventId(), "eventId");
         require(event.amount(), "amount");
         requireText(event.currency(), "currency");
-        return create(event.eventId(), event.toOwnerId(), NotificationType.TRANSFER_COMPLETED,
-                NotificationMessages.transferCompleted(event.amount(), event.currency()));
+        boolean created = false;
+        boolean selfTransfer = event.initiatorId() != null && event.initiatorId().equals(event.toOwnerId());
+        if (event.toOwnerId() != null && !selfTransfer) {
+            created |= create(event.eventId(), event.toOwnerId(), NotificationType.TRANSFER_COMPLETED,
+                    NotificationMessages.transferCompleted(event.amount(), event.currency())) == Outcome.CREATED;
+        }
+        if (event.initiatorId() != null) {
+            created |= create(event.eventId(), event.initiatorId(), NotificationType.TRANSFER_SENT,
+                    NotificationMessages.transferSent(event.amount(), event.currency(), event.fee())) == Outcome.CREATED;
+        }
+        return created ? Outcome.CREATED : Outcome.DUPLICATE;
     }
 
     @Transactional

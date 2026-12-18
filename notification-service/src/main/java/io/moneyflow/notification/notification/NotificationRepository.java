@@ -15,20 +15,22 @@ import java.util.UUID;
 public interface NotificationRepository extends JpaRepository<Notification, UUID> {
 
     /**
-     * Создаёт уведомление в статусе {@code NEW}, если для события ещё нет записи.
+     * Создаёт уведомление в статусе {@code NEW}, если для этого события и этого пользователя ещё нет записи
+     * (одно событие может породить уведомления разным пользователям: получателю и отправителю).
      *
      * <p>Нативный {@code INSERT ... ON CONFLICT DO NOTHING} вместо ловли {@code DataIntegrityViolationException}:
      * нарушение уникальности внутри транзакции PostgreSQL помечает её на откат, и обработать дубль «как обычно»
      * уже нельзя. Здесь дубль не ошибка: просто 0 изменённых строк.
      *
-     * @return 1, если запись создана; 0, если уведомление для {@code sourceEventId} уже есть (повторная доставка)
+     * @return 1, если запись создана; 0, если уведомление для {@code sourceEventId} и {@code userId} уже есть
+     *         (повторная доставка)
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(nativeQuery = true, value = """
             INSERT INTO notifications (id, user_id, type, message, source_event_id, status, created_at)
             VALUES (:id, :userId, :type, :message, :sourceEventId, 'NEW', :createdAt)
-            ON CONFLICT (source_event_id) DO NOTHING
+            ON CONFLICT (source_event_id, user_id) DO NOTHING
             """)
     int insertIfAbsent(@Param("id") UUID id,
                        @Param("userId") UUID userId,
@@ -83,5 +85,10 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
             """)
     List<Notification> lockFailed(@Param("limit") int limit);
 
-    Optional<Notification> findBySourceEventId(UUID sourceEventId);
+    /**
+     * Уведомления по событию: от нуля до двух (получатель и отправитель успешного перевода). Порядок детерминирован:
+     * по типу, затем по пользователю.
+     */
+    @Query("SELECT n FROM Notification n WHERE n.sourceEventId = :sourceEventId ORDER BY n.type, n.userId")
+    List<Notification> findBySourceEventId(@Param("sourceEventId") UUID sourceEventId);
 }
