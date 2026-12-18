@@ -105,6 +105,7 @@ services:
       REVERSAL_WINDOW: ${REVERSAL_WINDOW:-24h}
       REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-7d}
       REFRESH_TOKEN_MAX_LIFETIME: ${REFRESH_TOKEN_MAX_LIFETIME:-30d}
+      REFRESH_TOKEN_CLEANUP_ENABLED: ${REFRESH_TOKEN_CLEANUP_ENABLED:-true}
       # Периодическая сверка ledger с балансами (раз в 5 минут, интервал — в application.yml); false отключает её
       LEDGER_RECONCILIATION_ENABLED: ${LEDGER_RECONCILIATION_ENABLED:-true}
       # Кэш баланса в Redis (GET /accounts/{id}/balance); false отключает его (ttl — в application.yml).

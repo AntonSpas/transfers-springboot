@@ -1,5 +1,6 @@
 package io.moneyflow.account.auth;
 
+import io.moneyflow.account.audit.AuditService;
 import io.moneyflow.account.auth.RotationResult.Reason;
 import io.moneyflow.account.auth.RotationResult.Rejected;
 import io.moneyflow.account.auth.RotationResult.Rotated;
@@ -37,10 +38,12 @@ class RefreshTokenServiceTest extends IntegrationTestBase {
     private RefreshTokenService wiredService;
     @Autowired
     private PlatformTransactionManager txManager;
+    @Autowired
+    private AuditService audit;
 
     private RefreshTokenService at(Instant now) {
         return new RefreshTokenService(tokens, new RefreshTokenProperties(TTL, MAX_LIFETIME),
-                Clock.fixed(now, ZoneOffset.UTC));
+                Clock.fixed(now, ZoneOffset.UTC), audit);
     }
 
     private IssuedRefreshToken issue(UUID user, Instant now) {

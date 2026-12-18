@@ -71,6 +71,11 @@ app:
     # Срок одного refresh-токена и предельный срок цепочки от входа по паролю (ротация его не продлевает).
     ttl: ${REFRESH_TOKEN_TTL:7d}
     max-lifetime: ${REFRESH_TOKEN_MAX_LIFETIME:30d}
+    cleanup:
+      # Удаление токенов семейств с вышедшим предельным сроком; false отключает запуск по расписанию.
+      enabled: ${REFRESH_TOKEN_CLEANUP_ENABLED:true}
+      interval: 1h
+      batch-size: 1000
   ledger:
     reconciliation:
       # Периодическая сверка ledger с балансами (только чтение, ничего не исправляет); false отключает запуск по расписанию.
