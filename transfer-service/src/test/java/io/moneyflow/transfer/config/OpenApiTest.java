@@ -69,11 +69,11 @@ class OpenApiTest extends IntegrationTestBase {
         // пользователь берётся из токена: параметра jwt в описании быть не должно
         assertThat(create.path("parameters").size()).isEqualTo(1);
         assertThat(names(create.path("responses"))).containsExactlyInAnyOrder(
-                "200", "201", "202", "400", "401", "409", "422", "502", "503");
+                "200", "201", "202", "400", "401", "409", "422", "429", "502", "503");
         for (String success : List.of("200", "201", "202")) {
             assertThat(schemaRef(create, success)).as(success).isEqualTo(TRANSFER);
         }
-        for (String error : List.of("400", "401", "409", "422", "502", "503")) {
+        for (String error : List.of("400", "401", "409", "422", "429", "502", "503")) {
             assertThat(schemaRef(create, error)).as(error).isEqualTo(API_ERROR);
         }
     }

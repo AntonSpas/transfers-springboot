@@ -3,6 +3,8 @@ package io.moneyflow.transfer.transfer;
 import io.moneyflow.transfer.common.ApiError;
 import io.moneyflow.transfer.common.CurrentUser;
 import io.moneyflow.transfer.config.OpenApiConfig;
+import io.moneyflow.transfer.ratelimit.RateLimitProperties;
+import io.moneyflow.transfer.ratelimit.RateLimiter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -39,10 +41,15 @@ public class TransferController {
 
     private final TransferService service;
     private final TransferReversalService reversalService;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
 
-    public TransferController(TransferService service, TransferReversalService reversalService) {
+    public TransferController(TransferService service, TransferReversalService reversalService,
+                              RateLimiter rateLimiter, RateLimitProperties rateLimits) {
         this.service = service;
         this.reversalService = reversalService;
+        this.rateLimiter = rateLimiter;
+        this.rateLimits = rateLimits;
     }
 
     @Operation(summary = "Создать перевод (идемпотентно)",
@@ -58,6 +65,9 @@ public class TransferController {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "422", description = "SAME_ACCOUNT: счёт списания совпадает со счётом зачисления",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED: слишком много переводов от этого пользователя, "
+            + "повторите через Retry-After секунд (повторы с тем же ключом тоже считаются)",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "502", description = "UPSTREAM_ERROR: неожиданный ответ account-service, перевод остался PENDING",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "503", description = "RESOURCE_BUSY или CONCURRENT_MODIFICATION: повторите с тем же ключом",
@@ -71,8 +81,11 @@ public class TransferController {
             @Valid @RequestBody CreateTransferRequest request,
             @AuthenticationPrincipal Jwt jwt) {
         requireValidKey(idempotencyKey);
+        UUID userId = CurrentUser.id(jwt);
+        // Считаются и повторы с тем же ключом: клиент, который долбит повторами, тоже нагружает сервис.
+        rateLimiter.require("transfer", userId.toString(), rateLimits.transfer());
 
-        CreateTransferResult result = service.create(CurrentUser.id(jwt), idempotencyKey, request);
+        CreateTransferResult result = service.create(userId, idempotencyKey, request);
 
         HttpStatus status = switch (result.status()) {
             case CREATED -> HttpStatus.CREATED;
