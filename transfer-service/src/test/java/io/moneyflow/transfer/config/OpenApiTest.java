@@ -87,6 +87,18 @@ class OpenApiTest extends IntegrationTestBase {
         assertThat(schemaRef(read, "404")).isEqualTo(API_ERROR);
     }
 
+    @Test
+    void listDocumentsFiltersAndErrors() throws Exception {
+        JsonNode list = operation(apiDocs(), "/transfers", "get");
+
+        assertThat(list.path("security").path(0).has("bearerAuth")).isTrue();
+        assertThat(names(list.path("responses"))).containsExactlyInAnyOrder("200", "400", "401");
+        assertThat(schemaRef(list, "400")).isEqualTo(API_ERROR);
+        for (String name : List.of("direction", "status", "from", "to", "page", "size")) {
+            assertThat(parameter(list, name).path("in").asText()).as(name).isEqualTo("query");
+        }
+    }
+
     private JsonNode apiDocs() throws Exception {
         byte[] body = mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())

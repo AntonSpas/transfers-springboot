@@ -124,7 +124,7 @@ public class TransferProcessor {
             Transfer locked = repository.findByIdForUpdate(transferId)
                     .orElseThrow(() -> new IllegalStateException("Transfer not found: " + transferId));
             Instant now = now();
-            boolean applied = target == TransferStatus.COMPLETED ? locked.complete(now, fee) : locked.fail(reason, now);
+            boolean applied = target == TransferStatus.COMPLETED ? locked.complete(now, fee, toOwnerId) : locked.fail(reason, now);
             if (applied) {
                 if (target == TransferStatus.COMPLETED) {
                     outbox.writeTransferCompleted(locked, toOwnerId, now);

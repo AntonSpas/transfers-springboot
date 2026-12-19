@@ -2,6 +2,7 @@ package io.moneyflow.transfer.transfer;
 
 import io.moneyflow.transfer.common.ApiError;
 import io.moneyflow.transfer.common.CurrentUser;
+import io.moneyflow.transfer.common.PageResponse;
 import io.moneyflow.transfer.config.OpenApiConfig;
 import io.moneyflow.transfer.ratelimit.RateLimitProperties;
 import io.moneyflow.transfer.ratelimit.RateLimiter;
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,8 +25,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /** Публичное API переводов. Инициатор это {@code sub} токена, в теле запроса его нет. */
@@ -38,6 +42,7 @@ public class TransferController {
 
     static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
     static final int MAX_IDEMPOTENCY_KEY_LENGTH = 100;
+    static final int MAX_PAGE_SIZE = 100;
 
     private final TransferService service;
     private final TransferReversalService reversalService;
@@ -104,6 +109,47 @@ public class TransferController {
     @GetMapping("/{id}")
     public TransferResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         return TransferResponse.from(service.get(id, CurrentUser.id(jwt)));
+    }
+
+    @Operation(summary = "Список своих переводов, новые сверху",
+            description = "Пока доступны только исходящие переводы (direction=outgoing, он же по умолчанию): "
+                    + "инициатор перевода это вы. Фильтры: status (PENDING, COMPLETED, FAILED, REVERSED), "
+                    + "from (включительно) и to (исключительно), даты-время ISO-8601 в UTC по времени создания "
+                    + "перевода. page начинается с 0, size от 1 до 100; значения вне границ приводятся к ним. "
+                    + "Элемент списка совпадает с ответом GET /transfers/{id} и содержит ещё direction.")
+    @ApiResponse(responseCode = "200", description = "Страница переводов")
+    @ApiResponse(responseCode = "400", description = "INVALID_LIST_PARAMETER (direction, from позже to) или "
+            + "BAD_REQUEST (значение status, from или to не разобрать)",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @GetMapping
+    public PageResponse<TransferListItem> list(
+            @AuthenticationPrincipal Jwt jwt,
+            @Parameter(description = "outgoing; другие значения пока не поддерживаются")
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) TransferStatus status,
+            @Parameter(description = "Создан не раньше (ISO-8601, например 2026-12-01T00:00:00Z)")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @Parameter(description = "Создан раньше (ISO-8601)")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        UUID userId = CurrentUser.id(jwt);
+        requireOutgoing(direction);
+        if (from != null && to != null && !from.isBefore(to)) {
+            throw new InvalidListParameterException("from must be before to");
+        }
+        // Pageable напрямую не принимаем: через него клиент мог бы передать свой sort
+        return PageResponse.from(
+                service.listOutgoing(userId, status, from, to, Math.max(page, 0),
+                        Math.min(Math.max(size, 1), MAX_PAGE_SIZE)),
+                t -> TransferListItem.from(t, TransferDirection.OUTGOING));
+    }
+
+    /** Без параметра или {@code outgoing} (регистр не важен); остальное пока не поддерживается. */
+    private static void requireOutgoing(String direction) {
+        if (direction != null && !"outgoing".equalsIgnoreCase(direction)) {
+            throw new InvalidListParameterException("direction must be outgoing");
+        }
     }
 
     @Operation(summary = "Вернуть перевод",

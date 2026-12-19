@@ -1,8 +1,13 @@
 package io.moneyflow.transfer.transfer;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -66,6 +71,27 @@ public class TransferService {
             throw new TransferAccessDeniedException();
         }
         return transfer;
+    }
+
+    /**
+     * Исходящие переводы пользователя (он инициатор), новые сверху. Только чтение. Фильтры необязательные:
+     * статус, начало периода {@code from} (включительно) и конец {@code to} (исключительно) по {@code createdAt}.
+     * Порядок {@code created_at DESC, id DESC} совпадает с индексом {@code (initiator_id, created_at DESC)}.
+     */
+    public Page<Transfer> listOutgoing(UUID userId, TransferStatus status, Instant from, Instant to, int page,
+                                       int size) {
+        Specification<Transfer> spec = (root, query, cb) -> cb.equal(root.get("initiatorId"), userId);
+        if (status != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
+        }
+        if (from != null) {
+            spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("createdAt"), from));
+        }
+        if (to != null) {
+            spec = spec.and((root, query, cb) -> cb.lessThan(root.get("createdAt"), to));
+        }
+        Sort order = Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
+        return repository.findAll(spec, PageRequest.of(page, size, order));
     }
 
     /**
