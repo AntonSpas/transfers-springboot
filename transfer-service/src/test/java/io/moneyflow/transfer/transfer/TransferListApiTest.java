@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** {@code GET /transfers}: исходящие переводы, фильтры, порядок, страницы и чужие данные. */
+/** {@code GET /transfers}: исходящие, входящие и все переводы, приватность, фильтры, порядок, страницы и чужие данные. */
 class TransferListApiTest extends IntegrationTestBase {
 
     private static final Instant T0 = Instant.parse("2026-12-01T10:00:00Z");
@@ -98,18 +98,18 @@ class TransferListApiTest extends IntegrationTestBase {
         Transfer mine = saved(me, T0, TransferStatus.COMPLETED);
         saved(stranger, T0.plusSeconds(5), TransferStatus.COMPLETED);
 
-        assertThat(ids(json(me, ""))).containsExactly(mine.getId().toString());
-        assertThat(json(stranger, "").get("totalElements").asLong()).isEqualTo(1);
+        assertThat(ids(json(me, "?direction=outgoing"))).containsExactly(mine.getId().toString());
+        assertThat(json(stranger, "?direction=outgoing").get("totalElements").asLong()).isEqualTo(1);
     }
 
     @Test
-    void userWhoIsOnlyTheRecipientSeesNothing() throws Exception {
+    void userWhoIsOnlyTheRecipientSeesNoOutgoing() throws Exception {
         UUID recipient = UUID.randomUUID();
         Transfer t = pending(me, T0);
         t.complete(T0.plusSeconds(1), BigDecimal.ZERO, recipient);
         repository.saveAndFlush(t);
 
-        assertThat(json(recipient, "").get("totalElements").asLong()).isZero();
+        assertThat(json(recipient, "?direction=outgoing").get("totalElements").asLong()).isZero();
     }
 
     @Test
@@ -279,8 +279,8 @@ class TransferListApiTest extends IntegrationTestBase {
     }
 
     @Test
-    void otherDirectionsAreNotSupportedYet() throws Exception {
-        for (String direction : List.of("incoming", "all", "sideways")) {
+    void unknownDirectionIsRejected() throws Exception {
+        for (String direction : List.of("sideways", "", "in", "both")) {
             list(me, "?direction=" + direction)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("INVALID_LIST_PARAMETER"));
@@ -300,5 +300,146 @@ class TransferListApiTest extends IntegrationTestBase {
             list(me, query).andExpect(status().isBadRequest()).andExpect(jsonPath("$.status").value(400))
                     .andExpect(jsonPath("$.code").isNotEmpty());
         }
+    }
+
+    // ---------- входящие и все (1.14) ----------
+
+    private Transfer received(UUID sender, UUID recipient, Instant createdAt, String fee) {
+        Transfer t = pending(sender, createdAt);
+        t.complete(createdAt.plusSeconds(1), new BigDecimal(fee), recipient);
+        return repository.saveAndFlush(t);
+    }
+
+    private Transfer reversedTo(UUID sender, UUID recipient, Instant createdAt) {
+        Transfer t = pending(sender, createdAt);
+        t.complete(createdAt.plusSeconds(1), BigDecimal.ZERO, recipient);
+        t.reverse(createdAt.plusSeconds(2));
+        return repository.saveAndFlush(t);
+    }
+
+    @Test
+    void incomingShowsCompletedAndReversedTransfersCreditedToTheUser() throws Exception {
+        Transfer done = received(stranger, me, T0, "0.5000");
+        Transfer reversed = reversedTo(stranger, me, T0.plusSeconds(10));
+        received(stranger, UUID.randomUUID(), T0.plusSeconds(20), "0");
+
+        JsonNode page = json(me, "?direction=incoming");
+
+        assertThat(ids(page)).containsExactly(reversed.getId().toString(), done.getId().toString());
+        assertThat(page.get("content").get(0).get("status").asText()).isEqualTo("REVERSED");
+        assertThat(page.get("content").get(0).get("reversedAt").asText()).isNotBlank();
+        assertThat(page.get("content").get(1).get("direction").asText()).isEqualTo("INCOMING");
+    }
+
+    @Test
+    void recipientDoesNotSeeFailedOrPendingTransfers() throws Exception {
+        saved(stranger, T0, TransferStatus.FAILED);
+        saved(stranger, T0.plusSeconds(1), TransferStatus.PENDING);
+
+        assertThat(json(me, "?direction=incoming").get("totalElements").asLong()).isZero();
+        assertThat(json(me, "").get("totalElements").asLong()).isZero();
+        assertThat(json(me, "?direction=incoming&status=FAILED").get("totalElements").asLong()).isZero();
+    }
+
+    @Test
+    void incomingItemHidesFeeFailureReasonOwnerAndKey() throws Exception {
+        Transfer t = received(stranger, me, T0, "0.7000");
+
+        MvcResult result = list(me, "?direction=incoming").andExpect(status().isOk()).andReturn();
+        String body = result.getResponse().getContentAsString();
+        JsonNode item = objectMapper.readTree(body).get("content").get(0);
+
+        assertThat(item.get("fromAccountId").asText()).isEqualTo(t.getFromAccountId().toString());
+        assertThat(item.get("toAccountId").asText()).isEqualTo(t.getToAccountId().toString());
+        assertThat(item.get("amount").decimalValue()).isEqualByComparingTo("10.5");
+        assertThat(item.get("fee").isNull()).isTrue();
+        assertThat(item.get("failureReason").isNull()).isTrue();
+        assertThat(body).doesNotContain(stranger.toString(), me.toString(), "idempotencyKey", "initiatorId",
+                "toOwnerId", "key-", "0.7");
+    }
+
+    @Test
+    void outgoingItemStillShowsTheFee() throws Exception {
+        received(me, UUID.randomUUID(), T0, "0.5000");
+
+        JsonNode item = json(me, "?direction=outgoing").get("content").get(0);
+
+        assertThat(item.get("fee").decimalValue()).isEqualByComparingTo("0.5");
+        assertThat(item.get("direction").asText()).isEqualTo("OUTGOING");
+    }
+
+    @Test
+    void allIsTheDefaultAndMergesOutgoingAndIncomingNewestFirst() throws Exception {
+        Transfer sent = saved(me, T0, TransferStatus.FAILED);
+        Transfer got = received(stranger, me, T0.plusSeconds(30), "0");
+        saved(stranger, T0.plusSeconds(60), TransferStatus.COMPLETED);
+
+        JsonNode byDefault = json(me, "");
+        JsonNode explicit = json(me, "?direction=all");
+
+        assertThat(ids(byDefault)).containsExactly(got.getId().toString(), sent.getId().toString());
+        assertThat(ids(explicit)).isEqualTo(ids(byDefault));
+        assertThat(byDefault.get("content").get(0).get("direction").asText()).isEqualTo("INCOMING");
+        assertThat(byDefault.get("content").get(1).get("direction").asText()).isEqualTo("OUTGOING");
+        assertThat(byDefault.get("totalElements").asLong()).isEqualTo(2);
+    }
+
+    @Test
+    void transferBetweenOwnAccountsAppearsOnceInAllAsOutgoing() throws Exception {
+        Transfer own = received(me, me, T0, "0.5000");
+
+        JsonNode all = json(me, "?direction=all");
+
+        assertThat(ids(all)).containsExactly(own.getId().toString());
+        assertThat(all.get("totalElements").asLong()).isEqualTo(1);
+        assertThat(all.get("content").get(0).get("direction").asText()).isEqualTo("OUTGOING");
+        assertThat(all.get("content").get(0).get("fee").decimalValue()).isEqualByComparingTo("0.5");
+    }
+
+    @Test
+    void transferBetweenOwnAccountsIsAlsoInIncomingAndOutgoingViewsOnce() throws Exception {
+        Transfer own = received(me, me, T0, "0.5000");
+
+        assertThat(ids(json(me, "?direction=outgoing"))).containsExactly(own.getId().toString());
+        JsonNode incoming = json(me, "?direction=incoming");
+        assertThat(ids(incoming)).containsExactly(own.getId().toString());
+        assertThat(incoming.get("content").get(0).get("direction").asText()).isEqualTo("INCOMING");
+        assertThat(incoming.get("content").get(0).get("fee").isNull()).isTrue();
+    }
+
+    @Test
+    void completedTransferWithoutOwnerIsNotIncomingAndDoesNotBreakTheList() throws Exception {
+        UUID id = UUID.randomUUID();
+        jdbc.update("insert into transfers (id, idempotency_key, initiator_id, from_account_id, to_account_id, "
+                        + "amount, currency, status) values (?, ?, ?, ?, ?, 10.5, 'USD', 'COMPLETED')",
+                id, "key-" + id, stranger, UUID.randomUUID(), UUID.randomUUID());
+        Transfer mine = saved(me, T0, TransferStatus.COMPLETED);
+
+        assertThat(json(me, "?direction=incoming").get("totalElements").asLong()).isZero();
+        assertThat(ids(json(me, ""))).containsExactly(mine.getId().toString());
+        assertThat(json(stranger, "").get("totalElements").asLong()).isEqualTo(1);
+    }
+
+    @Test
+    void incomingFiltersPagingAndStrangersWork() throws Exception {
+        Transfer a = received(stranger, me, T0, "0");
+        Transfer b = reversedTo(stranger, me, T0.plusSeconds(60));
+        received(stranger, UUID.randomUUID(), T0.plusSeconds(30), "0");
+
+        assertThat(ids(json(me, "?direction=incoming&status=REVERSED"))).containsExactly(b.getId().toString());
+        assertThat(ids(json(me, "?direction=incoming&from=" + T0.plusSeconds(10) + "&to=" + T0.plusSeconds(120))))
+                .containsExactly(b.getId().toString());
+        JsonNode second = json(me, "?direction=incoming&page=1&size=1");
+        assertThat(ids(second)).containsExactly(a.getId().toString());
+        assertThat(second.get("totalPages").asInt()).isEqualTo(2);
+        assertThat(json(UUID.randomUUID(), "?direction=incoming").get("totalElements").asLong()).isZero();
+    }
+
+    @Test
+    void directionIsCaseInsensitive() throws Exception {
+        received(stranger, me, T0, "0");
+
+        assertThat(json(me, "?direction=INCOMING").get("totalElements").asLong()).isEqualTo(1);
+        assertThat(json(me, "?direction=All").get("totalElements").asLong()).isEqualTo(1);
     }
 }

@@ -112,11 +112,17 @@ public class TransferController {
     }
 
     @Operation(summary = "Список своих переводов, новые сверху",
-            description = "Пока доступны только исходящие переводы (direction=outgoing, он же по умолчанию): "
-                    + "инициатор перевода это вы. Фильтры: status (PENDING, COMPLETED, FAILED, REVERSED), "
+            description = "direction: outgoing (вы отправитель), incoming (зачислено на ваши счета) или all "
+                    + "(по умолчанию; перевод между своими счетами показывается один раз, как исходящий). "
+                    + "Входящие видны только в статусах COMPLETED и REVERSED, и только для переводов, проведённых "
+                    + "после появления в базе владельца получателя: более ранние входящие здесь не показываются "
+                    + "(их видно в истории операций счёта в account-service). Во входящем переводе отправитель виден "
+                    + "только счётом списания (fromAccountId) и суммой; комиссию платит отправитель сверх суммы, "
+                    + "поэтому fee и failureReason получателю не показываются (null). "
+                    + "Фильтры: status (PENDING, COMPLETED, FAILED, REVERSED; входящих FAILED и PENDING нет), "
                     + "from (включительно) и to (исключительно), даты-время ISO-8601 в UTC по времени создания "
                     + "перевода. page начинается с 0, size от 1 до 100; значения вне границ приводятся к ним. "
-                    + "Элемент списка совпадает с ответом GET /transfers/{id} и содержит ещё direction.")
+                    + "Элемент исходящего перевода совпадает с ответом GET /transfers/{id} и содержит ещё direction.")
     @ApiResponse(responseCode = "200", description = "Страница переводов")
     @ApiResponse(responseCode = "400", description = "INVALID_LIST_PARAMETER (direction, from позже to) или "
             + "BAD_REQUEST (значение status, from или to не разобрать)",
@@ -124,7 +130,7 @@ public class TransferController {
     @GetMapping
     public PageResponse<TransferListItem> list(
             @AuthenticationPrincipal Jwt jwt,
-            @Parameter(description = "outgoing; другие значения пока не поддерживаются")
+            @Parameter(description = "outgoing, incoming или all (по умолчанию)")
             @RequestParam(required = false) String direction,
             @RequestParam(required = false) TransferStatus status,
             @Parameter(description = "Создан не раньше (ISO-8601, например 2026-12-01T00:00:00Z)")
@@ -134,22 +140,26 @@ public class TransferController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         UUID userId = CurrentUser.id(jwt);
-        requireOutgoing(direction);
+        TransferListDirection listDirection = TransferListDirection.parse(direction);
         if (from != null && to != null && !from.isBefore(to)) {
             throw new InvalidListParameterException("from must be before to");
         }
         // Pageable напрямую не принимаем: через него клиент мог бы передать свой sort
         return PageResponse.from(
-                service.listOutgoing(userId, status, from, to, Math.max(page, 0),
+                service.list(userId, listDirection, status, from, to, Math.max(page, 0),
                         Math.min(Math.max(size, 1), MAX_PAGE_SIZE)),
-                t -> TransferListItem.from(t, TransferDirection.OUTGOING));
+                t -> TransferListItem.from(t, roleOf(t, userId, listDirection)));
     }
 
-    /** Без параметра или {@code outgoing} (регистр не важен); остальное пока не поддерживается. */
-    private static void requireOutgoing(String direction) {
-        if (direction != null && !"outgoing".equalsIgnoreCase(direction)) {
-            throw new InvalidListParameterException("direction must be outgoing");
+    /**
+     * Роль пользователя в строке. В {@code incoming} все строки входящие (в том числе перевод между своими счетами);
+     * в {@code all} перевод между своими счетами показывается как исходящий.
+     */
+    private static TransferDirection roleOf(Transfer transfer, UUID userId, TransferListDirection requested) {
+        if (requested == TransferListDirection.INCOMING) {
+            return TransferDirection.INCOMING;
         }
+        return transfer.getInitiatorId().equals(userId) ? TransferDirection.OUTGOING : TransferDirection.INCOMING;
     }
 
     @Operation(summary = "Вернуть перевод",

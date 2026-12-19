@@ -23,9 +23,17 @@ public record TransferListItem(
         TransferDirection direction
 ) {
 
+    /**
+     * Элемент для пользователя в роли {@code direction}. Получателю (INCOMING) отправитель виден только счётом
+     * списания и суммой: комиссию платит отправитель сверх суммы (получатель получает {@code amount} целиком),
+     * поэтому {@code fee} ему не показывается ({@code null}); {@code failureReason} тоже скрыт (входящих отказов
+     * не бывает). Владельца отправителя и ключа идемпотентности в ответе нет ни в какой роли.
+     */
     public static TransferListItem from(Transfer transfer, TransferDirection direction) {
         TransferResponse r = TransferResponse.from(transfer);
-        return new TransferListItem(r.id(), r.fromAccountId(), r.toAccountId(), r.amount(), r.fee(), r.currency(),
-                r.status(), r.failureReason(), r.createdAt(), r.updatedAt(), r.reversedAt(), direction);
+        boolean incoming = direction == TransferDirection.INCOMING;
+        return new TransferListItem(r.id(), r.fromAccountId(), r.toAccountId(), r.amount(),
+                incoming ? null : r.fee(), r.currency(), r.status(), incoming ? null : r.failureReason(),
+                r.createdAt(), r.updatedAt(), r.reversedAt(), direction);
     }
 }

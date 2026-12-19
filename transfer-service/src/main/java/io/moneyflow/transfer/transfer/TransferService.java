@@ -74,13 +74,28 @@ public class TransferService {
     }
 
     /**
-     * Исходящие переводы пользователя (он инициатор), новые сверху. Только чтение. Фильтры необязательные:
-     * статус, начало периода {@code from} (включительно) и конец {@code to} (исключительно) по {@code createdAt}.
-     * Порядок {@code created_at DESC, id DESC} совпадает с индексом {@code (initiator_id, created_at DESC)}.
+     * Переводы пользователя, новые сверху. Только чтение. Фильтры необязательные: статус, начало периода
+     * {@code from} (включительно) и конец {@code to} (исключительно) по {@code createdAt}.
+     * <ul>
+     *   <li>{@code OUTGOING}: {@code initiator_id = userId}, любой статус;</li>
+     *   <li>{@code INCOMING}: {@code to_owner_id = userId} и статус {@code COMPLETED} или {@code REVERSED}
+     *   (отказов и зависших получатель не видит); переводы до миграции V6 без {@code to_owner_id} сюда не попадают;</li>
+     *   <li>{@code ALL}: одно из двух условий через {@code OR}, строка одна, поэтому перевод между своими счетами
+     *   не дублируется.</li>
+     * </ul>
+     * Порядок {@code created_at DESC, id DESC}.
      */
-    public Page<Transfer> listOutgoing(UUID userId, TransferStatus status, Instant from, Instant to, int page,
-                                       int size) {
-        Specification<Transfer> spec = (root, query, cb) -> cb.equal(root.get("initiatorId"), userId);
+    public Page<Transfer> list(UUID userId, TransferListDirection direction, TransferStatus status, Instant from,
+                               Instant to, int page, int size) {
+        Specification<Transfer> outgoing = (root, query, cb) -> cb.equal(root.get("initiatorId"), userId);
+        Specification<Transfer> incoming = (root, query, cb) -> cb.and(
+                cb.equal(root.get("toOwnerId"), userId),
+                root.get("status").in(TransferStatus.COMPLETED, TransferStatus.REVERSED));
+        Specification<Transfer> spec = switch (direction) {
+            case OUTGOING -> outgoing;
+            case INCOMING -> incoming;
+            case ALL -> outgoing.or(incoming);
+        };
         if (status != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
         }
