@@ -1,6 +1,8 @@
 package io.moneyflow.account.account;
 
 import jakarta.persistence.LockModeType;
+import io.moneyflow.account.auth.User;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +16,16 @@ import java.util.UUID;
 public interface AccountRepository extends JpaRepository<Account, UUID> {
 
     List<Account> findByOwnerId(UUID ownerId);
+
+    /**
+     * Счета в валюте у пользователя с этой почтой (регистр не важен), самый старый первым. Пользователь и счёт
+     * соединяются одним запросом: и отсутствие пользователя, и отсутствие счёта дают пустой результат за одно
+     * обращение к базе. {@code lower(email)} совпадает с индексом {@code uq_users_email_lower}.
+     */
+    @Query("select a from Account a, User u where a.ownerId = u.id and lower(u.email) = lower(:email) "
+            + "and a.currency = :currency order by a.createdAt, a.id")
+    List<Account> findByOwnerEmailAndCurrency(@Param("email") String email, @Param("currency") String currency,
+                                              Pageable pageable);
 
     /** Счета владельца в устойчивом порядке: валюта, время открытия, id. */
     List<Account> findByOwnerIdOrderByCurrencyAscCreatedAtAscIdAsc(UUID ownerId);

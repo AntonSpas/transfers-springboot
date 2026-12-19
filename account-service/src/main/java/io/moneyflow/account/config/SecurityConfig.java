@@ -18,14 +18,17 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * Публичное API: access-токен JWT (RS256) в заголовке Authorization: Bearer. /internal/** сюда не попадает:
  * для него есть отдельная цепочка (InternalSecurityConfig), пользовательский JWT там не действует.
- * CSRF отключён: сервис — stateless REST API без сессий и cookie.
+ * Сессий нет. Единственная cookie — refresh-токен: HttpOnly, SameSite=Strict, Path=/auth, и читают её только
+ * /auth/refresh и /auth/logout. Поэтому CSRF-защита отключена: остальные эндпоинты cookie не получают и
+ * авторизуются заголовком Authorization, а межсайтовый запрос к этим двум браузер отправит без cookie.
+ * Единственное, что мог бы сделать чужой сайт, — выход; из-за SameSite=Strict и это не получится.
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
     /** Эндпоинты, которые открыты без токена и вообще не читают заголовок Authorization. */
-    private static final Set<String> AUTH_PATHS = Set.of("/auth/register", "/auth/login");
+    private static final Set<String> AUTH_PATHS = Set.of("/auth/register", "/auth/login", "/auth/refresh", "/auth/logout");
 
     @Bean
     @Order(2)
@@ -66,9 +69,9 @@ public class SecurityConfig {
     }
 
     /**
-     * На /auth/register и /auth/login заголовок Authorization игнорируется. Иначе клиент, у которого истёк
-     * токен (а срок жизни 15 минут и refresh-токенов нет), получал бы 401 при повторном входе,
-     * если его HTTP-клиент по привычке подставляет старый токен.
+     * На эндпоинтах /auth/* заголовок Authorization игнорируется. Иначе клиент с истёкшим access-токеном
+     * (срок жизни 15 минут) получал бы 401 именно при обновлении или повторном входе, если его HTTP-клиент
+     * по привычке подставляет старый токен.
      */
     private static BearerTokenResolver bearerTokenResolver() {
         DefaultBearerTokenResolver delegate = new DefaultBearerTokenResolver();

@@ -69,11 +69,11 @@ class OpenApiTest extends IntegrationTestBase {
         // пользователь берётся из токена: параметра jwt в описании быть не должно
         assertThat(create.path("parameters").size()).isEqualTo(1);
         assertThat(names(create.path("responses"))).containsExactlyInAnyOrder(
-                "200", "201", "202", "400", "401", "409", "422", "502", "503");
+                "200", "201", "202", "400", "401", "409", "422", "429", "502", "503");
         for (String success : List.of("200", "201", "202")) {
             assertThat(schemaRef(create, success)).as(success).isEqualTo(TRANSFER);
         }
-        for (String error : List.of("400", "401", "409", "422", "502", "503")) {
+        for (String error : List.of("400", "401", "409", "422", "429", "502", "503")) {
             assertThat(schemaRef(create, error)).as(error).isEqualTo(API_ERROR);
         }
     }
@@ -85,6 +85,18 @@ class OpenApiTest extends IntegrationTestBase {
         assertThat(names(read.path("responses"))).containsExactlyInAnyOrder("200", "401", "403", "404");
         assertThat(schemaRef(read, "200")).isEqualTo(TRANSFER);
         assertThat(schemaRef(read, "404")).isEqualTo(API_ERROR);
+    }
+
+    @Test
+    void listDocumentsFiltersAndErrors() throws Exception {
+        JsonNode list = operation(apiDocs(), "/transfers", "get");
+
+        assertThat(list.path("security").path(0).has("bearerAuth")).isTrue();
+        assertThat(names(list.path("responses"))).containsExactlyInAnyOrder("200", "400", "401");
+        assertThat(schemaRef(list, "400")).isEqualTo(API_ERROR);
+        for (String name : List.of("direction", "status", "from", "to", "page", "size")) {
+            assertThat(parameter(list, name).path("in").asText()).as(name).isEqualTo("query");
+        }
     }
 
     private JsonNode apiDocs() throws Exception {

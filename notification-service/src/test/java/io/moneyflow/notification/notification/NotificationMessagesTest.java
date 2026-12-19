@@ -42,4 +42,28 @@ class NotificationMessagesTest {
         assertThatThrownBy(() -> NotificationMessages.transferFailed(BigDecimal.ONE, "EUR", null))
                 .isInstanceOf(NullPointerException.class);
     }
+
+    @Test
+    void sentMessageHasNoFeeWhenThereIsNone() {
+        assertThat(NotificationMessages.transferSent(new BigDecimal("100.50"), "EUR", null))
+                .isEqualTo("Перевод 100.50 EUR выполнен");
+        assertThat(NotificationMessages.transferSent(new BigDecimal("100.50"), "EUR", BigDecimal.ZERO))
+                .isEqualTo("Перевод 100.50 EUR выполнен");
+        assertThat(NotificationMessages.transferSent(new BigDecimal("100.50"), "EUR", new BigDecimal("0.0000")))
+                .isEqualTo("Перевод 100.50 EUR выполнен");
+    }
+
+    @Test
+    void sentMessageMentionsFee() {
+        assertThat(NotificationMessages.transferSent(new BigDecimal("100.50"), "EUR", new BigDecimal("1.50")))
+                .isEqualTo("Перевод 100.50 EUR выполнен, комиссия 1.50 EUR");
+    }
+
+    @Test
+    void sentMessageRequiresAmountAndCurrency() {
+        assertThatThrownBy(() -> NotificationMessages.transferSent(null, "EUR", null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> NotificationMessages.transferSent(BigDecimal.ONE, null, null))
+                .isInstanceOf(NullPointerException.class);
+    }
 }

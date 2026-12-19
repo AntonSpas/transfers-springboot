@@ -81,6 +81,13 @@ public class Transfer implements Persistable<UUID> {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /**
+     * Владелец счёта зачисления из ответа account-service. Выставляется вместе с {@code COMPLETED} и остаётся при
+     * {@code REVERSED}; у {@code PENDING} и {@code FAILED}, а также у переводов, проведённых до миграции V6, {@code null}.
+     */
+    @Column(name = "to_owner_id")
+    private UUID toOwnerId;
+
     /** Когда перевод возвращён; заполнено ровно у {@code REVERSED}. */
     @Column(name = "reversed_at")
     private Instant reversedAt;
@@ -150,6 +157,16 @@ public class Transfer implements Persistable<UUID> {
      * @param fee комиссия, не меньше 0 (отрицательная или {@code null} это ошибка вызывающего кода)
      */
     public boolean complete(Instant now, BigDecimal fee) {
+        return complete(now, fee, null);
+    }
+
+    /**
+     * {@code PENDING} → {@code COMPLETED} с комиссией и владельцем счёта зачисления. Возвращает {@code false}, если
+     * статус уже финальный (статус, комиссия и владелец не меняются).
+     *
+     * @param toOwnerId владелец счёта зачисления; {@code null} допустим (ответ без владельца не должен ломать перевод)
+     */
+    public boolean complete(Instant now, BigDecimal fee, UUID toOwnerId) {
         require(now, "now");
         require(fee, "fee");
         if (fee.signum() < 0) {
@@ -160,6 +177,7 @@ public class Transfer implements Persistable<UUID> {
         }
         status = TransferStatus.COMPLETED;
         this.fee = fee;
+        this.toOwnerId = toOwnerId;
         updatedAt = now;
         return true;
     }
@@ -255,6 +273,10 @@ public class Transfer implements Persistable<UUID> {
     @Override
     public UUID getId() {
         return id;
+    }
+
+    public UUID getToOwnerId() {
+        return toOwnerId;
     }
 
     public String getIdempotencyKey() {

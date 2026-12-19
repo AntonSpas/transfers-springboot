@@ -20,12 +20,14 @@ class NotificationDiagnosticsController {
         this.repository = repository;
     }
 
-    /** Уведомление по событию: на событие оно не больше одного, поэтому в списке ноль или один элемент. */
+    /**
+     * Уведомления по событию: успешный перевод даёт до двух (получатель и отправитель), остальные события не больше
+     * одного, поэтому в списке от нуля до двух элементов.
+     */
     @GetMapping
     List<NotificationDiagnosticsResponse> bySourceEvent(@RequestParam UUID sourceEventId) {
-        return repository.findBySourceEventId(sourceEventId)
+        return repository.findBySourceEventId(sourceEventId).stream()
                 .map(NotificationDiagnosticsResponse::from)
-                .stream()
                 .toList();
     }
 }

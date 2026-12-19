@@ -24,6 +24,20 @@ public final class NotificationMessages {
         return "Вам поступил перевод " + amount.toPlainString() + " " + currency;
     }
 
+    /**
+     * Отправителю: «Перевод 100.50 EUR выполнен»; при ненулевой комиссии: «Перевод 100.50 EUR выполнен, комиссия
+     * 1.00 EUR». Комиссия отправитель платит сверх суммы, поэтому её полезно видеть сразу.
+     */
+    public static String transferSent(BigDecimal amount, String currency, BigDecimal fee) {
+        Objects.requireNonNull(amount, "amount");
+        Objects.requireNonNull(currency, "currency");
+        String base = "Перевод " + amount.toPlainString() + " " + currency + " выполнен";
+        if (fee == null || fee.signum() == 0) {
+            return base;
+        }
+        return base + ", комиссия " + fee.toPlainString() + " " + currency;
+    }
+
     /** Инициатору: «Перевод 100.50 EUR не выполнен: недостаточно средств». */
     public static String transferFailed(BigDecimal amount, String currency, String reason) {
         Objects.requireNonNull(amount, "amount");

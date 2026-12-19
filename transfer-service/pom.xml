@@ -48,6 +48,11 @@
             <groupId>io.moneyflow</groupId>
             <artifactId>events-contract</artifactId>
         </dependency>
+        <!-- Redis: счётчики ограничения частоты (создание перевода) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
         <!-- Описание публичного API (OpenAPI) и Swagger UI -->
         <dependency>
             <groupId>org.springdoc</groupId>
@@ -109,6 +114,15 @@
     </dependencies>
 
     <build>
+        <!-- Эталонные JSON событий общие для производителя и потребителя и лежат в events-contract (contract/) -->
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <testResource>
+                <directory>${project.basedir}/../events-contract/src/test/resources</directory>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
