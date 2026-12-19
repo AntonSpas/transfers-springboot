@@ -19,6 +19,6 @@ import org.springframework.context.annotation.Import;
         "app.dispatch.enabled=false"
 })
 @AutoConfigureMockMvc
-@Import(PostgresTestConfig.class)
+@Import({PostgresTestConfig.class, JwtTestConfig.class})
 public abstract class IntegrationTestBase {
 }

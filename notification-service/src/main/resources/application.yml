@@ -4,6 +4,12 @@ server:
 spring:
   application:
     name: notification-service
+  # Локальные значения для запуска из IDE/Maven (JWT_PUBLIC_KEY_PATH и др.) лежат в общем .env.
+  # Формат .properties: пути только с прямыми слэшами (C:/Projects/...).
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
   threads:
     virtual:
       enabled: true
@@ -95,6 +101,12 @@ app:
       initial-backoff: 10s
       multiplier: 2
       max-backoff: 10m
+
+  jwt:
+    # Путь к public.pem (X.509 PEM) account-service для проверки токенов пользователей (GET /notifications).
+    # Значения по умолчанию нет: пустой путь останавливает старт с понятным сообщением.
+    # Закрытого ключа у этого сервиса нет и быть не должно.
+    public-key-path: ${JWT_PUBLIC_KEY_PATH:}
 
   # Внутреннее API (/internal/**): общий секрет в заголовке X-Internal-Token. Пустое значение останавливает старт.
   internal:

@@ -9,6 +9,7 @@ import io.moneyflow.notification.notification.Notification;
 import io.moneyflow.notification.notification.NotificationRepository;
 import io.moneyflow.notification.notification.NotificationStatus;
 import io.moneyflow.notification.notification.NotificationType;
+import io.moneyflow.notification.support.JwtTestConfig;
 import io.moneyflow.notification.support.PostgresTestConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "app.consumer.enabled=false",
         "app.dispatch.enabled=false"
 })
-@Import(PostgresTestConfig.class)
+@Import({PostgresTestConfig.class, JwtTestConfig.class})
 class NotificationDiagnosticsHttpTest {
 
     private static final String PATH = "/internal/diagnostics/notifications";
@@ -174,11 +175,14 @@ class NotificationDiagnosticsHttpTest {
         assertThat(statusOf(notification)).isEqualTo(NotificationStatus.FAILED);
     }
 
-    /** Нормализованный путь ведёт из диагностики наружу, значит токен диагностики там не действует. */
+    /**
+     * Нормализованный путь ведёт из диагностики наружу, значит токен диагностики там не действует: 401 отвечает
+     * фильтр, 400 файервол Spring Security (он отклоняет {@code ..} до фильтров). Главное, что 200 не будет.
+     */
     @Test
     void diagnosticsTokenDoesNotFollowDotSegmentsOutOfDiagnostics() throws Exception {
         assertThat(send("GET", "/internal/diagnostics/../notifications",
-                InternalApiTokenFilter.DIAGNOSTICS_HEADER, diagnostics.apiToken()).statusCode()).isEqualTo(401);
+                InternalApiTokenFilter.DIAGNOSTICS_HEADER, diagnostics.apiToken()).statusCode()).isIn(400, 401);
     }
 
     private Notification failed() {

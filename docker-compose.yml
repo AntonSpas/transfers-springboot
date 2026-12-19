@@ -196,6 +196,11 @@ services:
       # Отдельный секрет только для чтения: GET /internal/diagnostics/** (заголовок X-Diagnostics-Token).
       # Пустое значение или совпадение с INTERNAL_API_TOKEN останавливает старт.
       DIAGNOSTICS_API_TOKEN: ${DIAGNOSTICS_API_TOKEN:-diagnostics_dev_token}
+      # Только ОТКРЫТЫЙ ключ (создаёт scripts/gen-keys.sh): по нему проверяется подпись токена пользователя в GET /notifications.
+      # Путь внутри контейнера, хостовый JWT_PUBLIC_KEY_PATH из .env сюда не попадает.
+      JWT_PUBLIC_KEY_PATH: /keys/public.pem
+    # монтируется один файл: закрытого ключа в контейнере этого сервиса нет и быть не должно
+    volumes: ["./keys/public.pem:/keys/public.pem:ro"]
 
   prometheus:
     image: prom/prometheus:v3.13.5

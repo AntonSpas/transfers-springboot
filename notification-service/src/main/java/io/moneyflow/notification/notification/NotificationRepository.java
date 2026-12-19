@@ -1,5 +1,7 @@
 package io.moneyflow.notification.notification;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -84,6 +86,9 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
             FOR UPDATE SKIP LOCKED
             """)
     List<Notification> lockFailed(@Param("limit") int limit);
+
+    /** Страница уведомлений пользователя; порядок задаёт вызывающий (индекс {@code idx_notifications_user_created}). */
+    Page<Notification> findByUserId(UUID userId, Pageable pageable);
 
     /**
      * Уведомления по событию: от нуля до двух (получатель и отправитель успешного перевода). Порядок детерминирован:
