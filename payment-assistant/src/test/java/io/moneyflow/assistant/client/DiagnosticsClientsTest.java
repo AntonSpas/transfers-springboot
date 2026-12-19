@@ -153,6 +153,21 @@ class DiagnosticsClientsTest {
     }
 
     @Test
+    void parsesTwoNotificationsOfASuccessfulTransfer() {
+        answer(200, """
+                [{"id":"%s","type":"TRANSFER_COMPLETED","status":"SENT","attempts":0,"nextAttemptAt":null,
+                  "sentAt":"2026-12-01T10:00:01Z","sendingUntil":null,"lastError":null,
+                  "createdAt":"2026-12-01T10:00:00Z"},
+                 {"id":"%s","type":"TRANSFER_SENT","status":"FAILED","attempts":3,"nextAttemptAt":null,
+                  "sentAt":null,"sendingUntil":null,"lastError":"канал недоступен",
+                  "createdAt":"2026-12-01T10:00:00Z"}]
+                """.formatted(OTHER, ID));
+
+        assertThat(notifications.findBySourceEvent(ID)).hasSize(2)
+                .extracting(NotificationDiagnostics::type).containsExactly("TRANSFER_COMPLETED", "TRANSFER_SENT");
+    }
+
+    @Test
     void emptyListsAreNotErrors() {
         answer(200, "[]");
         assertThat(notifications.findBySourceEvent(ID)).isEmpty();

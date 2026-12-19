@@ -17,8 +17,10 @@ public final class ToolSpecs {
 
     public static final String NOTIFICATIONS = "get_notifications";
     public static final String NOTIFICATIONS_DESCRIPTION =
-            "Уведомление по событию перевода из notification-service. sourceEventId — это events[].id перевода, "
-                    + "а не id перевода. Пустой notifications значит, что уведомления по этому событию нет.";
+            "Уведомления по событию перевода из notification-service: от нуля до двух. По TransferCompleted их "
+                    + "обычно два: получателю (TRANSFER_COMPLETED) и отправителю (TRANSFER_SENT), по остальным событиям "
+                    + "одно. sourceEventId — это events[].id перевода, а не id перевода. Пустой notifications значит, "
+                    + "что уведомлений по этому событию нет.";
 
     private ToolSpecs() {
     }
