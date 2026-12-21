@@ -1,18 +1,21 @@
-import { screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import { mockMatchMedia } from './test/matchMedia';
-import { renderWithTheme } from './test/renderWithTheme';
+import { ThemeProvider } from './theme/ThemeProvider';
 
 describe('App', () => {
   beforeEach(() => {
-    mockMatchMedia();
+    mockMatchMedia({ width: 390 });
   });
 
-  it('рисует заголовок и элементы формы без ошибок', () => {
-    renderWithTheme(<App />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Переводы' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Войти' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Почта')).toBeInTheDocument();
+  it('рисует главную страницу с нижней панелью без ошибок', () => {
+    render(
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Главная' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Основная навигация' })).toBeInTheDocument();
   });
 });

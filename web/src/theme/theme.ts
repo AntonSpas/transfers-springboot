@@ -2,6 +2,7 @@ import {
   Button,
   createTheme,
   InputWrapper,
+  Menu,
   NumberInput,
   Paper,
   PasswordInput,
@@ -47,6 +48,12 @@ export const theme = createTheme({
     Paper: Paper.extend({
       defaultProps: { radius: 'lg' },
       styles: { root: { backgroundColor: 'var(--app-surface)', borderColor: 'var(--app-border)' } },
+    }),
+    // Выпадающее меню лежит на поверхности и имеет рамку из токенов.
+    Menu: Menu.extend({
+      styles: {
+        dropdown: { backgroundColor: 'var(--app-surface)', borderColor: 'var(--app-border)' },
+      },
     }),
     // Подписи полей мельче и спокойнее текста (токен «подписи полей»).
     InputWrapper: InputWrapper.extend({

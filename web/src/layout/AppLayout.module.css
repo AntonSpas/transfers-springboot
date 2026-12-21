@@ -1,0 +1,46 @@
+.root {
+  --bottom-nav-height: 64px;
+  --side-nav-width: 256px;
+  --content-max-width: 1440px;
+
+  min-height: 100vh;
+}
+
+.skip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: var(--app-accent);
+  color: #04140c;
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.body {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.root[data-layout='desktop'] .body {
+  margin-left: var(--side-nav-width);
+}
+
+.content {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--content-max-width);
+  margin: 0 auto;
+  padding: 24px 24px calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 24px);
+  outline: none;
+}
+
+.root[data-layout='desktop'] .content {
+  padding: 32px clamp(32px, 4vw, 56px) 48px;
+}
