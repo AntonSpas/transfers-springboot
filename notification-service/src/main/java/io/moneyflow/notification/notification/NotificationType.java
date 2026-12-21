@@ -4,5 +4,7 @@ package io.moneyflow.notification.notification;
 public enum NotificationType {
     TRANSFER_COMPLETED,
     TRANSFER_FAILED,
-    TRANSFER_REVERSED
+    TRANSFER_REVERSED,
+    /** Отправителю: перевод выполнен. */
+    TRANSFER_SENT
 }

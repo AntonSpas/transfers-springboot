@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Главная, светлая тема</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;position:relative;background:#F3F6F8;font-family:Inter,sans-serif;color:#0E1620;display:flex;flex-direction:column">
+  <a href="Light-7-Profile.dc.html" aria-label="Профиль" style="position:absolute;top:44px;right:24px;width:40px;height:40px;border-radius:50%;background:#E3F7EE;color:#0B7A4F;font-weight:600;display:flex;align-items:center;justify-content:center;text-decoration:none">А</a>
+  <div style="padding:48px 24px 8px;display:flex;flex-direction:column;gap:2px">
+    <span style="font-size:14px;color:#52606F">Добрый день, Анна</span>
+    <span style="font-family:'Space Grotesk',sans-serif;font-size:14px;color:#52606F">Ваши счета</span>
+  </div>
+  <div style="padding:8px 24px 0;display:flex;flex-direction:column;gap:12px">
+    <div style="background:linear-gradient(135deg,#D6F4E6,#FFFFFF);border:1px solid #A9E3C8;border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:13px;color:#1E6B4A">Рубли · №12</span>
+      <span style="font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:700;font-variant-numeric:tabular-nums">128 450,00 ₽</span>
+      <div style="display:flex;gap:10px;margin-top:8px">
+        <button type="button" style="height:40px;padding:0 18px;border:0;border-radius:12px;background:#3DDC97;color:#04140C;font-size:14px;font-weight:600;font-family:inherit">Перевести</button>
+        <a href="Light-8-Deposit.dc.html" style="height:40px;padding:0 18px;border:1px solid #7A8999;border-radius:12px;background:#fff;color:#0E1620;font-size:14px;font-weight:600;font-family:inherit;display:flex;align-items:center;text-decoration:none;box-sizing:border-box">Пополнить</a>
+      </div>
+    </div>
+    <div style="display:flex;gap:12px">
+      <div style="flex:1;background:#fff;border:1px solid #DDE3EA;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:4px"><span style="font-size:13px;color:#52606F">Доллары</span><span style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums">1 240,50 $</span></div>
+      <div style="flex:1;background:#fff;border:1px solid #DDE3EA;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:4px"><span style="font-size:13px;color:#52606F">Евро</span><span style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums">312,00 €</span></div>
+    </div>
+  </div>
+  <div style="padding:12px 24px 0"><a href="#new" style="display:flex;align-items:center;justify-content:center;height:44px;border:1px dashed #7A8999;border-radius:14px;color:#0B7A4F;font-size:14px;font-weight:600;text-decoration:none">+ Открыть счёт</a></div>
+  <div style="padding:24px 24px 0;display:flex;flex-direction:column;gap:2px">
+    <h2 style="margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700">Операции</h2>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #DDE3EA"><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:500">Мария К.</span><span style="font-size:13px;color:#52606F">Перевод · 20 дек</span></div><span style="font-size:15px;font-weight:600;font-variant-numeric:tabular-nums">−5 000,00 ₽</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #DDE3EA"><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:500">Пополнение</span><span style="font-size:13px;color:#52606F">19 дек</span></div><span style="font-size:15px;font-weight:600;color:#0B7A4F;font-variant-numeric:tabular-nums">+20 000,00 ₽</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #DDE3EA"><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:500">От Алексея П.</span><span style="font-size:13px;color:#52606F">Перевод · 18 дек</span></div><span style="font-size:15px;font-weight:600;color:#0B7A4F;font-variant-numeric:tabular-nums">+1 500,00 ₽</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0"><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:500">Игорь Н.</span><span style="font-size:13px;color:#8A5A00">В обработке · 18 дек</span></div><span style="font-size:15px;font-weight:600;font-variant-numeric:tabular-nums">−300,00 ₽</span></div>
+  </div>
+  <nav style="margin-top:auto;background:#fff;border-top:1px solid #DDE3EA;display:flex;height:68px">
+    <a href="#h" style="flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#0B7A4F;text-decoration:none">Главная</a>
+    <a href="Light-3-Transfer.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;color:#52606F;text-decoration:none">Перевод</a>
+    <a href="Light-10-Transfers.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;color:#52606F;text-decoration:none">История</a>
+    <a href="Light-16-More.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;color:#52606F;text-decoration:none">Ещё</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

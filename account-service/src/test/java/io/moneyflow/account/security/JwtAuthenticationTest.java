@@ -141,6 +141,16 @@ class JwtAuthenticationTest extends IntegrationTestBase {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void refreshAndLogout_ignoreGarbageAuthorizationHeader() throws Exception {
+        // без cookie refresh отвечает своим 401 INVALID_REFRESH_TOKEN, а не отказом проверки bearer-токена
+        mockMvc.perform(post("/auth/refresh").header(AUTHORIZATION, "Bearer garbage"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
+        mockMvc.perform(post("/auth/logout").header(AUTHORIZATION, "Bearer garbage"))
+                .andExpect(status().isNoContent());
+    }
+
     // ---- /internal/**: пользовательский JWT доступа не даёт ------------------------------------------------------
 
     @Test

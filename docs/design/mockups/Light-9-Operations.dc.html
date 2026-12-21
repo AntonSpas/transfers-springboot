@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>История: операции счёта, светлая тема</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#F3F6F8;font-family:Inter,sans-serif;color:#0E1620;display:flex;flex-direction:column">
+  <div style="padding:52px 24px 8px"><h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700">История</h1></div>
+  <div style="padding:8px 24px 0;display:flex;flex-direction:column;gap:14px">
+    <div role="tablist" style="display:flex;background:#fff;border:1px solid #DDE3EA;border-radius:14px;padding:4px;gap:4px">
+      <a href="Light-10-Transfers.dc.html" role="tab" aria-selected="false" style="flex:1;text-align:center;padding:10px 0;border-radius:10px;font-size:14px;color:#52606F;text-decoration:none">Переводы</a>
+      <span role="tab" aria-selected="true" style="flex:1;text-align:center;padding:10px 0;border-radius:10px;font-size:14px;font-weight:600;background:#E3F7EE;color:#0B7A4F">Операции счёта</span>
+    </div>
+    <div style="background:#fff;border:1px solid #DDE3EA;border-radius:14px;padding:13px 16px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px">Рубли · №12</span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#52606F" stroke-width="2" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg></div>
+  </div>
+  <div style="padding:18px 24px 0;display:flex;flex-direction:column">
+    <span style="font-size:13px;color:#52606F;padding-bottom:4px">20 декабря</span>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #DDE3EA"><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:500">Перевод · Мария К.</span><span style="font-size:13px;color:#52606F">14:32</span></div><span style="font-size:15px;font-weight:600;font-variant-numeric:tabular-nums">−5 000,00 ₽</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #DDE3EA"><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:500">Комиссия за перевод</span><span style="font-size:13px;color:#52606F">14:32</span></div><span style="font-size:15px;font-weight:600;font-variant-numeric:tabular-nums">−50,00 ₽</span></div>
+    <span style="font-size:13px;color:#52606F;padding:14px 0 4px">19 декабря</span>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #DDE3EA"><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:500">Пополнение</span><span style="font-size:13px;color:#52606F">11:05</span></div><span style="font-size:15px;font-weight:600;color:#0B7A4F;font-variant-numeric:tabular-nums">+20 000,00 ₽</span></div>
+    <span style="font-size:13px;color:#52606F;padding:14px 0 4px">18 декабря</span>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #DDE3EA"><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:500">Перевод · Алексей П.</span><span style="font-size:13px;color:#52606F">09:10</span></div><span style="font-size:15px;font-weight:600;color:#0B7A4F;font-variant-numeric:tabular-nums">+1 500,00 ₽</span></div>
+    <button type="button" style="margin-top:16px;height:46px;border:1px solid #7A8999;border-radius:14px;background:#fff;color:#0E1620;font-size:15px;font-weight:600;font-family:inherit">Показать ещё</button>
+  </div>
+  <nav style="margin-top:auto;background:#fff;border-top:1px solid #DDE3EA;display:flex;height:68px">
+    <a href="Light-2-Home.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;color:#52606F;text-decoration:none">Главная</a>
+    <a href="Light-3-Transfer.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;color:#52606F;text-decoration:none">Перевод</a>
+    <a href="Light-10-Transfers.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#0B7A4F;text-decoration:none">История</a>
+    <a href="Light-16-More.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;color:#52606F;text-decoration:none">Ещё</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

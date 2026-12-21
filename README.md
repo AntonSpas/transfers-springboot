@@ -9,7 +9,7 @@ Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Apache Kafka · Testcontainers ·
 
 Отдельно лежит [payment-assistant](#payment-assistant): помощник поддержки на Spring Boot 4.2, Spring AI 2.1, MCP и Ollama, который отвечает на вопрос «что случилось с переводом» и ничего не меняет.
 
-Репозиторий: https://github.com/AntonSpas/transfers-springboot · [Попробовать в Swagger UI](#попробовать-в-swagger-ui)
+Репозиторий: https://github.com/AntonSpas/transfers-springboot · [Попробовать за 5 минут](#попробовать-за-5-минут) · [Попробовать в Swagger UI](#попробовать-в-swagger-ui)
 
 Мониторинг и замеры: [дашборд Grafana](#мониторинг) (http://localhost:3000 после запуска с профилем `monitoring`), [результаты нагрузочного теста](docs/load-testing.md).
 
@@ -42,10 +42,89 @@ flowchart LR
     T -->|"REST /internal"| A
     T -->|события| K
     K --> N
+    R[("Redis<br/>кэш баланса, счётчики лимитов")]
+    A -.-> R
+    T -.->|"лимит перевода"| R
+    C -->|"JWT, GET /notifications"| N
     P["payment-assistant<br/>только чтение, Ollama, MCP"]
     P -.->|"GET /internal/diagnostics"| T
     P -.->|"GET /internal/diagnostics"| A
     P -.->|"GET /internal/diagnostics"| N
+```
+
+Пунктир к Redis означает необязательную зависимость: при недоступном Redis баланс читается из базы, а лимиты пропускают запросы. В диаграммы перевода Redis не добавлен: он не участвует в самом переводе.
+
+## Как проходит перевод
+
+Успешный перевод от запроса клиента до отправки уведомления. Вызов account-service идёт вне транзакций transfer-service, а событие пишется в одной транзакции со статусом.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Клиент
+    participant T as transfer-service
+    participant TD as transfer_db
+    participant A as account-service
+    participant AD as account_db
+    participant K as Kafka
+    participant N as notification-service
+    participant ND as notification_db
+
+    C->>T: POST /transfers (JWT, Idempotency-Key)
+    T->>TD: перевод в статусе PENDING (короткая транзакция)
+    T->>A: POST /internal/transfers (transferId, X-Internal-Token)
+    rect rgba(127, 127, 127, 0.12)
+        Note over A,AD: одна транзакция
+        A->>AD: блокировка обоих счетов в порядке id
+        A->>AD: балансы и проводки
+        A->>AD: журнал ledger TRANSFER с записями
+    end
+    A-->>T: выполнено (fee, toOwnerId)
+    rect rgba(127, 127, 127, 0.12)
+        Note over T,TD: одна транзакция
+        T->>TD: PENDING → COMPLETED
+        T->>TD: TransferCompleted в outbox_events
+    end
+    T-->>C: 201, COMPLETED
+
+    Note over T,K: асинхронно, по расписанию
+    T->>TD: выбрать неопубликованные события
+    T->>K: transfers.events.v1 (ключ = id перевода)
+    T->>TD: published_at
+
+    K->>N: TransferCompleted
+    N->>ND: уведомление NEW (дубль события отсекается)
+    N-->>K: коммит смещения после записи в БД
+
+    Note over N,ND: dispatcher, по расписанию
+    N->>ND: NEW → SENDING (аренда)
+    N->>N: отправка через канал (сейчас запись в лог)
+    N->>ND: SENDING → SENT
+```
+
+Если account-service не ответил определённо, клиент получает 202, а перевод остаётся `PENDING`: фоновая задача повторит вызов с тем же `transferId`. Если денег не хватает, перевод становится `FAILED`, и уведомление получает отправитель.
+
+Возврат идёт по той же схеме: сначала деньги в account-service, затем статус и событие одной транзакцией.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Клиент
+    participant T as transfer-service
+    participant A as account-service
+    participant K as Kafka
+    participant N as notification-service
+
+    C->>T: POST /transfers/{id}/reversal
+    T->>T: перевод свой и в статусе COMPLETED
+    T->>A: POST /internal/transfers/{id}/reversal
+    A->>A: одна транзакция: обратные проводки, журнал ledger REVERSAL
+    A-->>T: выполнено (повтор вернёт тот же результат)
+    T->>T: одна транзакция: COMPLETED → REVERSED, TransferReversed в outbox
+    T-->>C: 201, REVERSED
+    T->>K: публикация из outbox
+    K->>N: TransferReversed
+    N->>N: уведомление получателю исходного перевода, затем отправка
 ```
 
 ## Требования
@@ -55,7 +134,7 @@ Java 21, Maven 3.9+, Docker (с Compose v2).
 ## Быстрый старт
 
 ```bash
-# 0. Ключи JWT (один раз): закрытый нужен account-service, открытый и ему, и transfer-service. keys/ в .gitignore
+# 0. Ключи JWT (один раз): закрытый нужен account-service, открытый и ему, и transfer-service, и notification-service. keys/ в .gitignore
 ./scripts/gen-keys.sh
 
 # 1. Инфраструктура (Postgres, Kafka, Redis). Значения по умолчанию подходят для локальной разработки;
@@ -67,7 +146,7 @@ docker compose up -d
 mvn verify
 
 # 3a. Сервисы из IDE: запустите *Application классы (порты 8081/8082/8083 заданы по умолчанию).
-#     account-service нужны пути JWT_PRIVATE_KEY_PATH и JWT_PUBLIC_KEY_PATH, transfer-service только JWT_PUBLIC_KEY_PATH (см. .env.example)
+#     account-service нужны пути JWT_PRIVATE_KEY_PATH и JWT_PUBLIC_KEY_PATH, transfer-service и notification-service только JWT_PUBLIC_KEY_PATH (см. .env.example)
 # 3b. ...или всё в контейнерах:
 docker compose --profile apps up -d --build
 
@@ -85,6 +164,35 @@ curl http://localhost:8083/actuator/health
 (`down` с `--profile apps` удаляет и инфраструктуру с общей сетью, а `restart: unless-stopped` поднимет контейнеры снова после перезапуска Docker).
 
 Порт хоста 8081 один: если контейнер account-service запущен, то `mvn spring-boot:run` на этом же порту не стартует. Остановите контейнер или задайте другой порт: `SERVER_PORT=8091`.
+
+## Попробовать за 5 минут
+
+Нужны Docker с Compose v2 и ключи JWT. Первая сборка образов занимает дополнительное время.
+
+```bash
+# 1. Ключи JWT (один раз; на Windows из Git Bash)
+./scripts/gen-keys.sh
+
+# 2. Всё в контейнерах, вместе с Prometheus и Grafana
+docker compose --profile apps --profile monitoring up -d --build
+
+# 3. Когда сервисы стали healthy (docker compose ps): демо-данные
+docker compose run --rm k6 run demo-seed.js
+```
+
+Скрипт создаст трёх пользователей и переводы в статусах `COMPLETED`, `FAILED` (нет денег) и `REVERSED`, а в конце напечатает их id, логины и готовую команду для ассистента. Запускать можно сколько угодно раз: у каждого запуска свои пользователи.
+
+Что посмотреть:
+
+- **Swagger UI:** http://localhost:8082/swagger-ui.html. Войдите напечатанным пользователем через `POST /auth/login` в [account-service](http://localhost:8081/swagger-ui.html), вставьте токен в **Authorize** и откройте `GET /transfers/{id}` с id из вывода.
+- **Уведомления:** `docker compose logs notification-service`.
+- **Grafana:** http://localhost:3000, пользователь `admin`, пароль по умолчанию `grafana_dev_password`.
+- **Ассистент:** команда из вывода скрипта разбирает отказанный перевод. Ассистент в Compose не входит, ему нужны Ollama и отдельный запуск, см. [payment-assistant](#payment-assistant).
+
+Дополнительно:
+
+- **Комиссия:** задайте `TRANSFER_FEE_PERCENT=1` в `.env`, выполните `docker compose --profile apps up -d account-service` и запустите скрипт снова.
+- **Перевод в `PENDING`:** `docker compose run --rm k6 run -e PENDING=true demo-seed.js`. Скрипт попросит остановить account-service из второго терминала и скажет, когда запустить его обратно.
 
 ## Попробовать в Swagger UI
 
@@ -115,13 +223,18 @@ curl http://localhost:8083/actuator/health
 |---|---|
 | `POST /auth/register` `{email, password}` | регистрация, сразу возвращает токен; 201 |
 | `POST /auth/login` `{email, password}` | вход; 200 |
+| `POST /auth/refresh` (без тела, cookie `refresh_token`) | новая пара токенов с ротацией; 200 |
+| `POST /auth/logout` | выход: отзыв цепочки refresh-токенов; всегда 204 |
+| `GET /accounts/lookup?email=&currency=` | счёт получателя по почте и валюте: `{accountId, currency}`; 404 `RECIPIENT_NOT_FOUND` |
 | `POST /accounts` `{currency}` | создать счёт текущего пользователя |
 | `GET /accounts` | свои счета: по валюте, затем по времени открытия; без пагинации |
 | `GET /accounts/{id}`, `GET /accounts/{id}/balance` | счёт, баланс (только владельцу) |
 | `POST /accounts/{id}/deposits` | пополнение (только владельцу); заголовок `Idempotency-Key` обязателен |
 | `GET /accounts/{accountId}/transactions` | история операций (только владельцу), новые сверху, пагинация |
 
-Ответ `/auth/*`: `{ userId, accessToken, tokenType, expiresIn }`. Токен — RS256, живёт 15 минут, refresh-токенов нет.
+Ответ `/auth/*`: `{ userId, accessToken, tokenType, expiresIn }`. Токен — RS256, живёт 15 минут. Refresh-токен приходит только в cookie `refresh_token` (`HttpOnly`, `SameSite=Strict`, `Path=/auth`; `Secure` задаёт `REFRESH_TOKEN_COOKIE_SECURE`): непрозрачный, в базе хранится только его хэш, живёт 7 суток, вся цепочка не дольше 30; каждое обновление выдаёт новый, повтор уже использованного отзывает всю цепочку. Все отказы `/auth/refresh` дают один 401 `INVALID_REFRESH_TOKEN`; выданные access-токены после выхода живут до конца срока. Поиск получателя подтверждает, что адрес зарегистрирован (иначе получателя не выбрать), поэтому ограничен 20 запросами за 10 минут на пользователя.
+
+Ограничение частоты (Redis, фиксированное окно; 429 `RATE_LIMITED` и `Retry-After`): вход 10 за 15 минут, регистрация 10 за час, обновление токена 30 за минуту, поиск получателя 20 за 10 минут. Параметры: `RATE_LIMIT_<ПРАВИЛО>_LIMIT` и `_WINDOW`, выключатель `RATE_LIMIT_ENABLED=false`. Адрес берётся из `remoteAddr`, `X-Forwarded-For` не используется. Недоступный Redis запросы не блокирует. Нагрузочные сценарии k6 регистрируют сотни пользователей с одного адреса: запускайте с `RATE_LIMIT_ENABLED=false` (кроме окна проверки, см. `docs/load-testing.md`).
 Пароль 8–72 символа. Ошибки: 409 `EMAIL_ALREADY_REGISTERED`, 401 `INVALID_CREDENTIALS`, 400 `VALIDATION_FAILED` / `INVALID_PASSWORD`;
 без токена или с плохим токеном — 401 `UNAUTHORIZED`, чужой счёт — 403 `FORBIDDEN`, несуществующий — 404.
 
@@ -165,6 +278,7 @@ curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $TOKEN" -H 'Co
 |---|---|
 | `POST /transfers` `{fromAccountId, toAccountId, amount, currency}` + заголовок `Idempotency-Key` | создать перевод; ключ обязателен, до 100 символов |
 | `GET /transfers/{id}` | перевод (только инициатору) |
+| `GET /transfers?direction=outgoing\|incoming\|all&status=&from=&to=&page=&size=` | список переводов пользователя, новые сверху; `direction` по умолчанию `all`; входящие только `COMPLETED` и `REVERSED`, у получателя без `fee` и `failureReason`; перевод себе показан один раз как исходящий; 400 `INVALID_LIST_PARAMETER` |
 | `POST /transfers/{id}/reversal` | вернуть свой перевод целиком, один раз ([ниже](#возврат-перевода)) |
 
 Ответ: `{ id, fromAccountId, toAccountId, amount, fee, currency, status, failureReason, createdAt, updatedAt, reversedAt }`, `status` это `PENDING`, `COMPLETED`, `FAILED` или `REVERSED`; `reversedAt` заполнен только у `REVERSED`. `amount` получает получатель, `fee` отправитель платит сверх суммы (со счёта списывается `amount + fee`); до завершения, при отказе и у переводов без комиссии `fee` равен 0.
@@ -213,7 +327,7 @@ docker compose exec postgres psql -U postgres -d transfer_db \
 
 Outbox и события: когда перевод получает финальный статус, в той же транзакции в таблицу `outbox_events` пишется событие (`TransferCompleted` или `TransferFailed`), и только если переход статуса реально произошёл (повторная обработка и гонка двух обработчиков события не дублируют). Отдельный проход раз в `app.outbox.interval` (по умолчанию 1 с) берёт неотправленные события (`FOR UPDATE SKIP LOCKED`, самые старые первыми, не больше `batch-size`), отправляет их в топик `transfers.events.v1` по порядку и ставит `published_at` после подтверждения брокера. Ключ сообщения это id перевода, заголовки: `event-type` (тип события) и `event-id` (уникальный id, по нему потребитель отбрасывает повторы). Доставка at-least-once: при сбое между отправкой и отметкой событие уйдёт повторно. Если брокер недоступен, сервис продолжает работать, события копятся в таблице и уходят после восстановления; проход обрывается на первой ошибке, чтобы не нарушать порядок (исключение: «запаркованные» события, см. ниже). `OUTBOX_ENABLED=false` отключает публикацию (и создание топика), запись в `outbox_events` при этом продолжается. Причины решений: `docs/decisions.md`, пункты 38–45 и 61–63.
 
-transfer-service Redis не использует: сейчас он нужен только кэшу баланса в account-service (раздел «Кэш баланса»), для лимитов переводов на пользователя его используют позже.
+transfer-service использует Redis только для лимита создания перевода (30 в минуту на пользователя, только `POST /transfers`, включая повторы; 429 `RATE_LIMITED`; `RATE_LIMIT_TRANSFER_LIMIT`, `RATE_LIMIT_TRANSFER_WINDOW`, `RATE_LIMIT_ENABLED`). Недоступный Redis перевод не блокирует. Переводы, завершённые до миграции V6, получателю не видны как входящие.
 
 ### Запаркованные события и очистка outbox
 
@@ -290,11 +404,11 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 
 ## notification-service
 
-Читает события переводов из топика `transfers.events.v1` и создаёт уведомления, затем «отправляет» их через заменяемый канал. Публичного API у сервиса нет: только `/actuator/health`, `/actuator/prometheus` и внутреннее `/internal/**`, порт 8083.
+Читает события переводов из топика `transfers.events.v1` и создаёт уведомления, затем «отправляет» их через заменяемый канал. Публичное API одно: `GET /notifications?page=&size=` с `Authorization: Bearer` (проверка по открытому ключу `JWT_PUBLIC_KEY_PATH`, как в transfer-service): свои уведомления, новые сверху, поля `id`, `type`, `message`, `createdAt`; отметки «прочитано» нет. Кроме него: `/actuator/health`, `/actuator/prometheus` и внутреннее `/internal/**`, порт 8083.
 
-- **Кому и что.** `TransferCompleted`: владельцу счёта зачисления (`toOwnerId`): «Вам поступил перевод {amount} {currency}»; если `toOwnerId` нет (событие старого формата), уведомления нет. `TransferFailed`: инициатору перевода: «Перевод {amount} {currency} не выполнен: {причина}». Отправителю об успешном переводе уведомление не приходит.
+- **Кому и что.** `TransferCompleted`: владельцу счёта зачисления (`toOwnerId`): «Вам поступил перевод {amount} {currency}»; если `toOwnerId` нет (событие старого формата), этого уведомления нет. Отправителю (`initiatorId`) об успехе приходит `TRANSFER_SENT`: «Перевод {amount} {currency} выполнен», а при ненулевой комиссии «…, комиссия {fee} {currency}». Если отправитель и получатель один пользователь (перевод между своими счетами), уведомление одно, как отправителю. `TransferFailed`: инициатору перевода: «Перевод {amount} {currency} не выполнен: {причина}».
 - **Возврат.** `TransferReversed`: получателю исходного перевода (`toOwnerId`), у которого сумма списана, тип `TRANSFER_REVERSED`; без `toOwnerId` уведомления нет. Выкатывайте notification-service раньше transfer-service: старый потребитель отправит неизвестный тип в DLT.
-- **Дубли.** На одно событие ровно одно уведомление: `UNIQUE (source_event_id)` и `INSERT ... ON CONFLICT DO NOTHING`. Повторная доставка того же `eventId` ничего не меняет.
+- **Дубли.** На одно событие не больше одного уведомления на пользователя (успешный перевод даёт два: получателю и отправителю): `UNIQUE (source_event_id, user_id)` и `INSERT ... ON CONFLICT DO NOTHING`. Повторная доставка того же `eventId` ничего не меняет.
 - **Ошибки.** Битое или неизвестное сообщение (нет заголовка `event-type`, невалидный JSON, нет обязательных полей) сразу уходит в `transfers.events.v1.DLT`. Остальные ошибки (например, недоступна БД) повторяются: 10 повторов с паузами 1, 2, 4, 8, 16 с и пять по 30 с (всего 181 с плюс время попыток), затем сообщение тоже уходит в DLT. Пока идут повторы, партиция стоит: так сохраняется порядок событий одного перевода.
 - **Отправка.** Dispatcher раз в секунду захватывает до 100 уведомлений (`NEW`, срок которых наступил, и `SENDING` с истёкшей арендой), ставит им `SENDING` на `lease` (2 мин), вызывает `NotificationChannel` вне транзакции и записывает итог каждого: `SENT` (и `sent_at`) либо повтор. Канал по умолчанию пишет строку в лог. Доставка at-least-once: после падения посреди отправки уведомление может уйти повторно.
 - **Повторы отправки.** Всего 5 попыток с паузами 10, 20, 40 и 80 с, затем `FAILED`; причина в `last_error`. Параметры: `app.dispatch.retry.*`.
@@ -381,7 +495,7 @@ curl -i -X POST localhost:8083/internal/notifications/$ID/retry -H 'X-Internal-T
 |---|---|
 | transfer-service | `GET /internal/diagnostics/transfers/{id}`: перевод и его события outbox |
 | account-service | `GET /internal/diagnostics/transfers/{transferId}/ledger`: журналы `TRANSFER` и `REVERSAL` с записями |
-| notification-service | `GET /internal/diagnostics/notifications?sourceEventId=`: уведомление по событию (пустой список, если его нет) |
+| notification-service | `GET /internal/diagnostics/notifications?sourceEventId=`: уведомления по событию: от 0 до 2 элементов (пустой список, если их нет) |
 
 - **Эндпоинты ассистента.** `POST /diagnoses {"transferId": "..."}` (200 с диагнозом, 404 если перевода нет, 503 если Ollama недоступна, 504 по таймауту) и MCP на `/mcp` (три инструмента только на чтение; `.vscode/mcp.json` уже указывает на него).
 - **Запуск.** Ядро работает, Ollama запущена с `OLLAMA_FLASH_ATTENTION=1` и `OLLAMA_KV_CACHE_TYPE=q8_0` (подробности и причина в README ассистента), затем `mvn -f payment-assistant/pom.xml spring-boot:run`. В Compose ассистента нет.
@@ -529,7 +643,7 @@ docker compose run --rm k6 run -o experimental-prometheus-rw transfers.js
 - [x] JWT-аутентификация в account-service: регистрация, вход, RS256, владение счетами, `initiatorId` во внутреннем переводе
 - [x] transfer-service: JWT по публичному ключу, идемпотентные переводы, вызов account-service с таймаутами и повтором, `GET /transfers/{id}`, фоновое добивание `PENDING`
 - [x] transfer-service: outbox (событие в транзакции финализации), публикация в Kafka (`transfers.events.v1`), тесты на Testcontainers с Kafka
-- [x] notification-service: потребитель событий, защита от дублей (`UNIQUE (source_event_id)`), повторы и DLT, dispatcher с заменяемым каналом, тесты на Testcontainers с Kafka
+- [x] notification-service: потребитель событий, защита от дублей (`UNIQUE (source_event_id, user_id)`), повторы и DLT, dispatcher с заменяемым каналом, тесты на Testcontainers с Kafka
 - [x] Доработки надёжности: видимость и повторы в notification-service, «парковка» и очистка outbox, предел добивания `PENDING`, точность суммы, `GET /accounts` (решения 57–68)
 - [x] Ручная проверка доработок по чек-листам выше
 - [x] OpenAPI и Swagger UI в account-service и transfer-service (решения 69–70)
@@ -537,16 +651,26 @@ docker compose run --rm k6 run -o experimental-prometheus-rw transfers.js
 - [x] Ledger (решения 81–84) и сверка ledger с метриками, алертами и панелями (решения 85–88); `mvn verify` зелёный, замер после ledger проведён (решения 89–91)
 - [x] Нагрузочный тест: сценарии k6 и базовый замер (решения 78–80)
 - [x] Кэш баланса в Redis (решения 92–96): код, тесты, метрики и панели, `mvn verify` зелёный; замер чтения ≈ +53% запросов/с на `balance`, на записи (`transfers`) разницы за пределами шума нет (решение 97)
-- [ ] Сбой потребителя notification-service (2026-12-03, 2026-12-05): причина — ошибка Kafka 4.1.1 (KAFKA-19888), образ заменён на 4.1.2, добавлен алерт на неубывающее отставание (решения 98–99); что на 4.1.2 сбой не повторяется под нагрузкой, не проверено
+- [x] Сбой потребителя notification-service (2026-12-03, 2026-12-05): причина — ошибка Kafka 4.1.1 (KAFKA-19888), образ заменён на 4.1.2, добавлен алерт на неубывающее отставание (решения 98–99); в окне нагрузки 2026-12-20 на 4.1.2 сбой не повторился (решение 124)
 - [x] Комиссии и возврат перевода (решения 100–107): комиссия отправителя сверху, возврат целиком в ledger и в transfer-service (`REVERSED`), событие и уведомление, проверка сверки `reversal`, счётчики и панели; `mvn verify` зелёный, замер записи без цены за пределами шума (`docs/load-testing.md`, решение 106)
 - [x] payment-assistant (решения 108–115): диагностика в трёх сервисах, MCP-сервер, разбор моделью с проверкой ответа, 19 случаев evals, промпты v1 и v2 (по умолчанию v2); `mvn verify` обеих сборок зелёный; результаты прогонов и пределы в `payment-assistant/README.md`; ручная проверка MCP в Copilot agent mode пройдена
+- [x] Стадия 1 «до локального фронта» (решения 116–124): refresh-токены, ограничение частоты на Redis, уведомление отправителю, `GET /notifications`, `GET /transfers`, `GET /accounts/lookup`, контрактные тесты событий, окно нагрузки (цифры в `docs/load-testing.md`)
 
 Возможные дальнейшие улучшения:
 
-- Лимиты переводов на пользователя в transfer-service на Redis (счётчики, rate limiting; решение 29, которое придётся обновить). Правила (что считается, окно, поведение при недоступном Redis) описать до начала; Redis уже используется кэшем баланса, политику вытеснения пересмотреть с учётом обоих потребителей.
 - Выписка за период с фильтрами и описание операции; поиск по описанию средствами Postgres (`tsvector`, GIN).
 - Конвертация валют: котировка со сроком жизни, курсы из таблицы, позиции банка в ledger, баланс журнала по каждой валюте.
 - Холд и подтверждение (резервирование суммы, затем capture или release).
-- Kubernetes (kind): манифесты (Kustomize) лежат рядом с Compose и не заменяют его; две реплики transfer-service показывают безопасность outbox и добивания при нескольких экземплярах. Делается последним, когда набор компонентов окончателен.
 
 Принятые решения: [docs/decisions.md](docs/decisions.md)
+
+## Дальше
+
+Работа ведётся по стадиям, подробная карта в [`AI_CONTEXT.md`, раздел 9](AI_CONTEXT.md#9-дорожная-карта).
+
+1. **До локального фронта:** сделано (refresh-токены, ограничение частоты, список переводов, уведомления, поиск получателя).
+2. **Локальный фронт:** веб-приложение на React и TypeScript (PWA), работает с локальным бэкендом.
+3. **Подготовка к размещению и размещение:** обратный прокси, секреты, резервные копии, затем показ наружу. Возможно, хватит показа с компьютера автора.
+4. **После размещения:** сквозная трассировка и опциональные задачи.
+
+Ассистент и модель в облаке не размещаются.

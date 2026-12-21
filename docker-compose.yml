@@ -103,6 +103,20 @@ services:
       # только через эти строки; после изменения: up -d, пересборка не нужна
       TRANSFER_FEE_PERCENT: ${TRANSFER_FEE_PERCENT:-0}
       REVERSAL_WINDOW: ${REVERSAL_WINDOW:-24h}
+      REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-7d}
+      REFRESH_TOKEN_MAX_LIFETIME: ${REFRESH_TOKEN_MAX_LIFETIME:-30d}
+      REFRESH_TOKEN_CLEANUP_ENABLED: ${REFRESH_TOKEN_CLEANUP_ENABLED:-true}
+      REFRESH_TOKEN_COOKIE_SECURE: ${REFRESH_TOKEN_COOKIE_SECURE:-false}
+      # Ограничение частоты (Redis); false отключает все правила (например, для нагрузочных прогонов).
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_LOGIN_LIMIT: ${RATE_LIMIT_LOGIN_LIMIT:-10}
+      RATE_LIMIT_LOGIN_WINDOW: ${RATE_LIMIT_LOGIN_WINDOW:-15m}
+      RATE_LIMIT_REGISTER_LIMIT: ${RATE_LIMIT_REGISTER_LIMIT:-10}
+      RATE_LIMIT_REGISTER_WINDOW: ${RATE_LIMIT_REGISTER_WINDOW:-1h}
+      RATE_LIMIT_REFRESH_LIMIT: ${RATE_LIMIT_REFRESH_LIMIT:-30}
+      RATE_LIMIT_REFRESH_WINDOW: ${RATE_LIMIT_REFRESH_WINDOW:-1m}
+      RATE_LIMIT_LOOKUP_LIMIT: ${RATE_LIMIT_LOOKUP_LIMIT:-20}
+      RATE_LIMIT_LOOKUP_WINDOW: ${RATE_LIMIT_LOOKUP_WINDOW:-10m}
       # Периодическая сверка ledger с балансами (раз в 5 минут, интервал — в application.yml); false отключает её
       LEDGER_RECONCILIATION_ENABLED: ${LEDGER_RECONCILIATION_ENABLED:-true}
       # Кэш баланса в Redis (GET /accounts/{id}/balance); false отключает его (ttl — в application.yml).
@@ -122,10 +136,10 @@ services:
     <<: *spring-service
     build: { context: ., args: { MODULE: transfer-service } }
     ports: ["8082:8080"]
-    # Redis сервису пока не нужен (вернётся позже для лимитов переводов на пользователя), поэтому в зависимостях его нет.
     depends_on:
       postgres:        { condition: service_healthy }
       kafka:           { condition: service_healthy }
+      redis:           { condition: service_healthy }
       account-service: { condition: service_healthy }
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/transfer_db
@@ -133,6 +147,13 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${TRANSFER_DB_PASSWORD:-transfer_dev_password}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       ACCOUNT_SERVICE_URL: http://account-service:8080
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # Ограничение частоты создания перевода (Redis); false отключает его (например, для нагрузочных прогонов).
+      # При сбое Redis запросы пропускаются, /actuator/health не меняется.
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_TRANSFER_LIMIT: ${RATE_LIMIT_TRANSFER_LIMIT:-30}
+      RATE_LIMIT_TRANSFER_WINDOW: ${RATE_LIMIT_TRANSFER_WINDOW:-1m}
       # Тот же общий секрет, что у account-service: передаётся в заголовке X-Internal-Token при вызовах /internal/transfers. Пустое значение останавливает старт.
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-internal_dev_token}
       # Отдельный секрет только для чтения: GET /internal/diagnostics/** (заголовок X-Diagnostics-Token).
@@ -175,6 +196,11 @@ services:
       # Отдельный секрет только для чтения: GET /internal/diagnostics/** (заголовок X-Diagnostics-Token).
       # Пустое значение или совпадение с INTERNAL_API_TOKEN останавливает старт.
       DIAGNOSTICS_API_TOKEN: ${DIAGNOSTICS_API_TOKEN:-diagnostics_dev_token}
+      # Только ОТКРЫТЫЙ ключ (создаёт scripts/gen-keys.sh): по нему проверяется подпись токена пользователя в GET /notifications.
+      # Путь внутри контейнера, хостовый JWT_PUBLIC_KEY_PATH из .env сюда не попадает.
+      JWT_PUBLIC_KEY_PATH: /keys/public.pem
+    # монтируется один файл: закрытого ключа в контейнере этого сервиса нет и быть не должно
+    volumes: ["./keys/public.pem:/keys/public.pem:ro"]
 
   prometheus:
     image: prom/prometheus:v3.13.5

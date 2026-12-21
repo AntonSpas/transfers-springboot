@@ -23,7 +23,8 @@ import java.util.UUID;
         "app.pending-retry.enabled=false",
         "app.outbox.enabled=true",
         "app.outbox.interval=1h",
-        "app.outbox.cleanup.enabled=false"
+        "app.outbox.cleanup.enabled=false",
+        "app.rate-limit.enabled=false"
 })
 @AutoConfigureMockMvc
 @Import({PostgresTestConfig.class, KafkaTestConfig.class, JwtTestConfig.class, AccountMockTestConfig.class})

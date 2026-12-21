@@ -17,20 +17,23 @@ public class AuthService {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService tokenService;
+    private final RefreshTokenService refreshTokens;
     private final long expiresInSeconds;
     /** Хеш-пустышка: при неизвестном email проверяем пароль так же долго, как при известном. */
     private final String dummyHash;
 
     public AuthService(UserRepository users, PasswordEncoder passwordEncoder,
-                       JwtTokenService tokenService, JwtProperties jwtProperties) {
+                       JwtTokenService tokenService, RefreshTokenService refreshTokens,
+                       JwtProperties jwtProperties) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
+        this.refreshTokens = refreshTokens;
         this.expiresInSeconds = jwtProperties.accessTokenTtl().toSeconds();
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    public AuthResponse register(String email, String password) {
+    public AuthSession register(String email, String password) {
         if (!fitsBcrypt(password)) {
             throw new InvalidPasswordException("Password must be at most " + BCRYPT_MAX_BYTES + " bytes in UTF-8");
         }
@@ -44,20 +47,41 @@ public class AuthService {
             // гонка: параллельная регистрация того же email проскочила проверку, но не уникальный индекс
             throw new EmailAlreadyRegisteredException();
         }
-        return response(user);
+        return session(user);
     }
 
-    public AuthResponse login(String email, String password) {
+    public AuthSession login(String email, String password) {
         Optional<User> found = users.findByEmail(email);
         String hash = found.map(User::getPasswordHash).orElse(dummyHash);
         boolean passwordMatches = fitsBcrypt(password) && passwordEncoder.matches(password, hash);
         if (found.isEmpty() || !passwordMatches) {
             throw new InvalidCredentialsException();
         }
-        return response(found.get());
+        return session(found.get());
     }
 
-    private AuthResponse response(User user) {
+    /**
+     * Меняет refresh-токен на новый и выдаёт свежий access-токен. Любой отказ — одна и та же
+     * {@link InvalidRefreshTokenException}: по ответу нельзя понять, был ли токен чужим, просроченным или использованным.
+     */
+    public AuthSession refresh(String rawRefreshToken) {
+        if (!(refreshTokens.rotate(rawRefreshToken) instanceof RotationResult.Rotated rotated)) {
+            throw new InvalidRefreshTokenException();
+        }
+        User user = users.findById(rotated.userId()).orElseThrow(InvalidRefreshTokenException::new);
+        return new AuthSession(accessResponse(user), rotated.token());
+    }
+
+    /** Выход: отзывает всё семейство токенов. Неизвестный токен и повторный выход не ошибка. */
+    public void logout(String rawRefreshToken) {
+        refreshTokens.revokeFamilyOf(rawRefreshToken);
+    }
+
+    private AuthSession session(User user) {
+        return new AuthSession(accessResponse(user), refreshTokens.issue(user.getId()));
+    }
+
+    private AuthResponse accessResponse(User user) {
         IssuedToken token = tokenService.issue(user);
         return new AuthResponse(user.getId(), token.value(), AuthResponse.BEARER, expiresInSeconds);
     }

@@ -18,6 +18,7 @@ class AnswerVerifierTest {
     private static final UUID TRANSFER = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID EVENT = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final UUID NOTIFICATION = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    private static final UUID SENDER_NOTIFICATION = UUID.fromString("66666666-6666-6666-6666-666666666666");
     private static final UUID JOURNAL = UUID.fromString("44444444-4444-4444-4444-444444444444");
     private static final UUID ENTRY = UUID.fromString("55555555-5555-5555-5555-555555555555");
     private static final Instant AT = Instant.parse("2026-12-01T10:00:00Z");
@@ -265,6 +266,81 @@ class AnswerVerifierTest {
                 .singleElement().asString().contains("нет");
     }
 
+    // ---- два уведомления по успешному переводу: получателю и отправителю ----
+
+    @Test
+    void twoNotificationsOneSentOneFailedMeansNotificationFailed() {
+        Evidence status = evidence(Source.TRANSFER, TRANSFER, "status", "COMPLETED");
+        DiagnosisRun run = completeWithTwo("SENT", "FAILED");
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_FAILED, status), run)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), run))
+                .singleElement().asString().contains("SENT");
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_NOT_SENT, status), run))
+                .singleElement().asString().contains("NEW или SENDING");
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_MISSING, status), run))
+                .singleElement().asString().contains("есть");
+    }
+
+    @Test
+    void twoNotificationsBothSentMeansOk() {
+        Evidence status = evidence(Source.TRANSFER, TRANSFER, "status", "COMPLETED");
+        DiagnosisRun run = completeWithTwo("SENT", "SENT");
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), run)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_FAILED, status), run))
+                .singleElement().asString().contains("FAILED");
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_NOT_SENT, status), run))
+                .singleElement().asString().contains("NEW или SENDING");
+    }
+
+    @Test
+    void twoNotificationsOneSentOneNotYetSentMeansNotSent() {
+        Evidence status = evidence(Source.TRANSFER, TRANSFER, "status", "COMPLETED");
+        DiagnosisRun run = completeWithTwo("SENT", "NEW");
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_NOT_SENT, status), run)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), run))
+                .singleElement().asString().contains("SENT");
+    }
+
+    @Test
+    void failedAmongTwoWinsOverNotYetSent() {
+        Evidence status = evidence(Source.TRANSFER, TRANSFER, "status", "COMPLETED");
+        DiagnosisRun run = completeWithTwo("NEW", "FAILED");
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_FAILED, status), run)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_NOT_SENT, status), run))
+                .singleElement().asString().contains("ни одного FAILED");
+    }
+
+    /**
+     * Предел: если по событию есть одно уведомление из двух, это не отличить от «получателя нет» (старое событие без
+     * toOwnerId) без самого toOwnerId: нет ни его, ни счёта в диагностике. Поэтому «одного из двух нет» проходит как
+     * обычное состояние по оставшемуся уведомлению, а NOTIFICATION_MISSING означает только «нет ни одного».
+     */
+    @Test
+    void oneOfTwoMissingCannotBeToldApartFromOldEventWithoutRecipient() {
+        Evidence status = evidence(Source.TRANSFER, TRANSFER, "status", "COMPLETED");
+        DiagnosisRun onlyOne = complete();   // одно уведомление, SENT
+
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.OK, status), onlyOne)).isEmpty();
+        assertThat(verifier.verify(diagnosis(DiagnosisCode.NOTIFICATION_MISSING, status), onlyOne))
+                .singleElement().asString().contains("есть");
+    }
+
+    @Test
+    void evidenceMayPointToEitherOfTwoNotifications() {
+        DiagnosisRun run = completeWithTwo("SENT", "FAILED");
+
+        assertThat(verifier.verify(ok(
+                evidence(Source.NOTIFICATION, NOTIFICATION, "type", "TRANSFER_COMPLETED"),
+                evidence(Source.NOTIFICATION, SENDER_NOTIFICATION, "type", "TRANSFER_SENT"),
+                evidence(Source.NOTIFICATION, SENDER_NOTIFICATION, "status", "FAILED")), run))
+                .as("только замечания по самому коду OK, но не по доказательствам")
+                .noneMatch(error -> error.startsWith("Доказательство"));
+    }
+
     @Test
     void rejectsEmptyEvidenceAndReservedCode() {
         DiagnosisRun run = complete();
@@ -320,6 +396,18 @@ class AnswerVerifierTest {
         DiagnosisRun run = run("COMPLETED");
         run.ledgerReceived(ledger("TRANSFER"));
         run.notificationsReceived(EVENT, notifications(notificationStatus));
+        return run;
+    }
+
+    /** Успешный перевод с двумя уведомлениями по событию: получателю и отправителю. */
+    private static DiagnosisRun completeWithTwo(String recipientStatus, String senderStatus) {
+        DiagnosisRun run = run("COMPLETED");
+        run.ledgerReceived(ledger("TRANSFER"));
+        run.notificationsReceived(EVENT, List.of(
+                new NotificationDiagnostics(NOTIFICATION, "TRANSFER_COMPLETED", recipientStatus, 0, null, AT, null,
+                        null, AT),
+                new NotificationDiagnostics(SENDER_NOTIFICATION, "TRANSFER_SENT", senderStatus, 0, null, AT, null,
+                        null, AT)));
         return run;
     }
 

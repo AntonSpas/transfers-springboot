@@ -30,7 +30,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         "app.consumer.retry.initial-interval=50ms",
         "app.dispatch.interval=1h"
 })
-@Import({PostgresTestConfig.class, KafkaTestConfig.class})
+@Import({PostgresTestConfig.class, KafkaTestConfig.class, JwtTestConfig.class})
 public abstract class KafkaIntegrationTestBase {
 
     @MockitoSpyBean

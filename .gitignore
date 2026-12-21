@@ -12,6 +12,9 @@ keys/
 /*.sh
 # Выводы нагрузочных прогонов
 load-results*.txt
+# Результаты окна проверки нагрузкой (scripts/load-window.sh)
+load-window-*/
+load-window-*.tgz
 old-files/
 # Логи и случайные выводы в корне репозитория
 *.log

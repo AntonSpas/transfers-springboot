@@ -68,7 +68,7 @@ class NotificationRepositoryTest extends IntegrationTestBase {
         int inserted = insert(eventId, userId, "Вам поступил перевод 10.00 EUR", T0);
 
         assertThat(inserted).isEqualTo(1);
-        Notification n = repository.findBySourceEventId(eventId).orElseThrow();
+        Notification n = repository.findBySourceEventId(eventId).getFirst();
         assertThat(n.getUserId()).isEqualTo(userId);
         assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_COMPLETED);
         assertThat(n.getMessage()).isEqualTo("Вам поступил перевод 10.00 EUR");
@@ -79,15 +79,42 @@ class NotificationRepositoryTest extends IntegrationTestBase {
     }
 
     @Test
-    void insertIfAbsentWithSameEventIdDoesNothingAndDoesNotFail() {
+    void insertIfAbsentForTheSameEventAndUserDoesNothingAndDoesNotFail() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        insert(eventId, userId, "первое", T0);
+
+        int second = insert(eventId, userId, "второе", T0.plusSeconds(5));
+
+        assertThat(second).isZero();
+        assertThat(count(eventId)).isEqualTo(1);
+        assertThat(repository.findBySourceEventId(eventId).getFirst().getMessage()).isEqualTo("первое");
+    }
+
+    @Test
+    void insertIfAbsentForTheSameEventAndAnotherUserCreatesSecondNotification() {
         UUID eventId = UUID.randomUUID();
         insert(eventId, UUID.randomUUID(), "первое", T0);
 
         int second = insert(eventId, UUID.randomUUID(), "второе", T0.plusSeconds(5));
 
-        assertThat(second).isZero();
-        assertThat(count(eventId)).isEqualTo(1);
-        assertThat(repository.findBySourceEventId(eventId).orElseThrow().getMessage()).isEqualTo("первое");
+        assertThat(second).isEqualTo(1);
+        assertThat(count(eventId)).isEqualTo(2);
+    }
+
+    @Test
+    void findBySourceEventIdReturnsAllInStableOrderAndEmptyForUnknownEvent() {
+        UUID eventId = UUID.randomUUID();
+        UUID user = UUID.randomUUID();
+        tx.execute(status -> {
+            repository.insertIfAbsent(UUID.randomUUID(), user, "TRANSFER_SENT", "отправителю", eventId, T0);
+            repository.insertIfAbsent(UUID.randomUUID(), UUID.randomUUID(), "TRANSFER_COMPLETED", "получателю", eventId, T0);
+            return null;
+        });
+
+        assertThat(repository.findBySourceEventId(eventId)).extracting(Notification::getType)
+                .containsExactly(NotificationType.TRANSFER_COMPLETED, NotificationType.TRANSFER_SENT);
+        assertThat(repository.findBySourceEventId(UUID.randomUUID())).isEmpty();
     }
 
     @Test
@@ -191,7 +218,7 @@ class NotificationRepositoryTest extends IntegrationTestBase {
 
         tx.executeWithoutResult(status -> repository.lockDispatchable(now, 10).forEach(n -> n.claim(until)));
 
-        Notification claimed = repository.findBySourceEventId(eventId).orElseThrow();
+        Notification claimed = repository.findBySourceEventId(eventId).getFirst();
         assertThat(claimed.getStatus()).isEqualTo(NotificationStatus.SENDING);
         assertThat(claimed.getSendingUntil()).isEqualTo(until);
         assertThat(dispatchable(now, 10)).isEmpty();
@@ -199,7 +226,7 @@ class NotificationRepositoryTest extends IntegrationTestBase {
         tx.executeWithoutResult(status ->
                 repository.lockById(claimed.getId()).orElseThrow().markFailed("отказ"));
 
-        Notification failed = repository.findBySourceEventId(eventId).orElseThrow();
+        Notification failed = repository.findBySourceEventId(eventId).getFirst();
         assertThat(failed.getStatus()).isEqualTo(NotificationStatus.FAILED);
         assertThat(failed.getAttempts()).isEqualTo(1);
         assertThat(failed.getLastError()).isEqualTo("отказ");
@@ -211,7 +238,7 @@ class NotificationRepositoryTest extends IntegrationTestBase {
         UUID eventId = UUID.randomUUID();
         insert(eventId, T0);
 
-        Notification n = repository.findBySourceEventId(eventId).orElseThrow();
+        Notification n = repository.findBySourceEventId(eventId).getFirst();
 
         assertThat(n.getAttempts()).isZero();
         assertThat(n.getNextAttemptAt()).isNull();
@@ -259,6 +286,6 @@ class NotificationRepositoryTest extends IntegrationTestBase {
         repository.save(n);
 
         assertThat(n.isNew()).isFalse();
-        assertThat(repository.findBySourceEventId(eventId)).isPresent();
+        assertThat(repository.findBySourceEventId(eventId)).hasSize(1);
     }
 }

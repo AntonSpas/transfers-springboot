@@ -33,6 +33,16 @@ spring:
         delivery.timeout.ms: 5000
         # Сколько send() может ждать метаданные топика при недоступном брокере.
         max.block.ms: 3000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Короткие таймауты: недоступный Redis не должен задерживать переводы (отказ в командах при разрыве задан в RateLimitConfig)
+      timeout: 200ms
+      connect-timeout: 200ms
+      # Redis только для счётчиков; репозиториев Spring Data Redis нет
+      repositories:
+        enabled: false
   jpa:
     open-in-view: false
     hibernate:
@@ -53,6 +63,10 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    redis:
+      # Redis необязателен: его сбой не должен делать сервис unhealthy и перезапускать контейнер
+      enabled: false
 
 # Описание публичного API и Swagger UI (/swagger-ui.html, /v3/api-docs). Открыты без токена.
 springdoc:
@@ -78,6 +92,13 @@ app:
     # Путь к public.pem (X.509 PEM). Значения по умолчанию нет: пустой путь останавливает старт
     # с понятным сообщением. Закрытого ключа у этого сервиса нет и быть не должно.
     public-key-path: ${JWT_PUBLIC_KEY_PATH:}
+
+  # Ограничение частоты запросов в Redis (счётчики с TTL = окну); false отключает все правила, Redis не вызывается.
+  # При сбое Redis запросы пропускаются (fail-open). Число — предложение, не результат измерений.
+  # Пользователь — sub токена. Счётчики делят память Redis (128 МБ, noeviction) с кэшем баланса account-service.
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    transfer: { limit: "${RATE_LIMIT_TRANSFER_LIMIT:30}", window: "${RATE_LIMIT_TRANSFER_WINDOW:1m}" }
 
   # Фоновое добивание переводов, зависших в PENDING (account-service был недоступен)
   pending-retry:

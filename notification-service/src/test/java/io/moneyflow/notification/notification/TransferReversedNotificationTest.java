@@ -53,7 +53,7 @@ class TransferReversedNotificationTest extends IntegrationTestBase {
 
         assertThat(outcome).isEqualTo(Outcome.CREATED);
         assertThat(count()).isEqualTo(1);
-        Notification n = repository.findBySourceEventId(eventId).orElseThrow();
+        Notification n = repository.findBySourceEventId(eventId).getFirst();
         assertThat(n.getUserId()).as("получатель, а не инициатор возврата").isEqualTo(recipient);
         assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_REVERSED);
         assertThat(n.getMessage()).isEqualTo(TestEvents.REVERSED_MESSAGE);
@@ -94,9 +94,9 @@ class TransferReversedNotificationTest extends IntegrationTestBase {
         service.handle(TestEvents.completed(UUID.randomUUID(), UUID.randomUUID(), recipient));
         service.handle(TestEvents.reversed(UUID.randomUUID(), UUID.randomUUID(), recipient));
 
-        assertThat(count()).isEqualTo(2);
+        assertThat(count()).isEqualTo(3);
         assertThat(jdbc.queryForList("SELECT type FROM notifications ORDER BY type", String.class))
-                .containsExactly("TRANSFER_COMPLETED", "TRANSFER_REVERSED");
+                .containsExactly("TRANSFER_COMPLETED", "TRANSFER_REVERSED", "TRANSFER_SENT");
     }
 
     @Test
@@ -110,7 +110,7 @@ class TransferReversedNotificationTest extends IntegrationTestBase {
                 objectMapper.writeValueAsString(event)));
 
         assertThat(count()).isEqualTo(1);
-        assertThat(repository.findBySourceEventId(event.eventId()).orElseThrow().getUserId())
+        assertThat(repository.findBySourceEventId(event.eventId()).getFirst().getUserId())
                 .isEqualTo(event.toOwnerId());
     }
 

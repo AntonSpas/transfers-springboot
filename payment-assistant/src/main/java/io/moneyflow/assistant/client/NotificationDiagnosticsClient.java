@@ -5,7 +5,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import java.util.List;
 import java.util.UUID;
 
-/** Уведомление по событию из notification-service. */
+/** Уведомления по событию из notification-service (от нуля до двух). */
 public class NotificationDiagnosticsClient {
 
     private final DiagnosticsHttp http;
@@ -15,7 +15,7 @@ public class NotificationDiagnosticsClient {
     }
 
     /**
-     * @return пустой список, если уведомления нет
+     * @return пустой список, если уведомлений нет; успешный перевод даёт два (получателю и отправителю)
      * @throws DiagnosticsException если данные получить не удалось
      */
     public List<NotificationDiagnostics> findBySourceEvent(UUID sourceEventId) {

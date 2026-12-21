@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Десктоп: история переводов, светлая тема</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="min-height:1080px;background:#F3F6F8;font-family:Inter,sans-serif;color:#0E1620;display:flex;flex-wrap:wrap">
+  <aside style="flex:1 1 240px;max-width:272px;background:#FFFFFF;border-right:1px solid #DDE3EA;padding:32px 20px;display:flex;flex-direction:column;gap:6px;box-sizing:border-box">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:28px;padding:0 6px"><div style="width:32px;height:32px;background:#3DDC97;border-radius:10px;color:#04140C;font-family:'Space Grotesk',sans-serif;font-weight:700;display:flex;align-items:center;justify-content:center">T</div><span style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">Transfers</span></div>
+    <a href="Light-5-FHD.dc.html" style="padding:12px 14px;font-size:15px;color:#52606F;text-decoration:none">Главная</a>
+    <a href="#t" style="padding:12px 14px;font-size:15px;color:#52606F;text-decoration:none">Перевод</a>
+    <a href="#hist" style="padding:12px 14px;border-radius:12px;background:#E3F7EE;color:#0B7A4F;font-size:15px;font-weight:600;text-decoration:none">История</a>
+    <a href="#n" style="padding:12px 14px;font-size:15px;color:#52606F;text-decoration:none">Уведомления</a>
+    <div style="margin-top:auto;display:flex;flex-direction:column;gap:12px;border-top:1px solid #DDE3EA;padding-top:16px">
+      <div role="radiogroup" aria-label="Тема оформления" style="display:flex;background:#F3F6F8;border:1px solid #DDE3EA;border-radius:12px;padding:3px;gap:3px">
+        <span role="radio" aria-checked="true" style="flex:1;text-align:center;padding:7px 0;border-radius:9px;font-size:12px;font-weight:600;background:#E3F7EE;color:#0B7A4F">Светлая</span>
+        <span role="radio" aria-checked="false" style="flex:1;text-align:center;padding:7px 0;border-radius:9px;font-size:12px;color:#52606F">Тёмная</span>
+        <span role="radio" aria-checked="false" style="flex:1;text-align:center;padding:7px 0;border-radius:9px;font-size:12px;color:#52606F">Авто</span>
+      </div>
+      <button type="button" aria-haspopup="menu" aria-label="Меню пользователя" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px;background:transparent;border:0;border-radius:12px;color:inherit;font-family:inherit;text-align:left"><div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:500">Анна Соколова</span><span style="font-size:13px;color:#52606F">anna@example.com</span></div><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#52606F" stroke-width="2" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg></button>
+    </div>
+  </aside>
+  <main style="flex:999 1 640px;min-width:0;padding:32px 56px 48px;box-sizing:border-box">
+    <div style="max-width:1440px;margin:0 auto;display:flex;flex-direction:column;gap:24px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
+        <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:700">История</h1>
+        <div role="tablist" style="display:flex;background:#fff;border:1px solid #DDE3EA;border-radius:14px;padding:4px;gap:4px">
+          <span role="tab" aria-selected="true" style="padding:9px 22px;border-radius:10px;font-size:14px;font-weight:600;background:#E3F7EE;color:#0B7A4F">Переводы</span>
+          <span role="tab" aria-selected="false" style="padding:9px 22px;border-radius:10px;font-size:14px;color:#52606F">Операции счёта</span>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);gap:20px;align-items:start">
+        <section style="background:#fff;border:1px solid #DDE3EA;border-radius:20px;padding:24px 28px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:12px;flex-wrap:wrap">
+            <div style="display:flex;gap:6px">
+              <span style="padding:7px 14px;border-radius:10px;background:#E3F7EE;color:#0B7A4F;font-size:14px;font-weight:600">Все</span>
+              <span style="padding:7px 14px;border-radius:10px;color:#52606F;font-size:14px">Исходящие</span>
+              <span style="padding:7px 14px;border-radius:10px;color:#52606F;font-size:14px">Входящие</span>
+            </div>
+            <div style="display:flex;gap:8px"><span style="padding:8px 14px;border:1px solid #7A8999;border-radius:12px;font-size:13px;color:#3D4A58">Статус: любой</span><span style="padding:8px 14px;border:1px solid #7A8999;border-radius:12px;font-size:13px;color:#3D4A58">Период: 30 дней</span></div>
+          </div>
+          <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.1fr);gap:16px;padding:10px 0;border-bottom:1px solid #DDE3EA;font-size:13px;color:#52606F"><span>Контрагент</span><span>Дата</span><span>Статус</span><span style="text-align:right">Сумма</span></div>
+          <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.1fr);gap:16px;padding:14px 12px;margin:0 -12px;background:#E3F7EE;border-radius:12px;align-items:center"><div style="display:flex;flex-direction:column"><span style="font-weight:500">Мария К.</span><span style="font-size:13px;color:#52606F">Исходящий</span></div><span style="color:#3D4A58;font-size:14px">20 дек, 14:32</span><span><span style="padding:4px 10px;border-radius:8px;background:#DDF6EA;color:#0B6A44;font-size:13px;font-weight:500">Выполнен</span></span><span style="text-align:right;font-weight:600;font-variant-numeric:tabular-nums">−5 000,00 ₽</span></div>
+          <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.1fr);gap:16px;padding:14px 0;border-bottom:1px solid #DDE3EA;align-items:center"><div style="display:flex;flex-direction:column"><span style="font-weight:500">Алексей П.</span><span style="font-size:13px;color:#52606F">Входящий</span></div><span style="color:#3D4A58;font-size:14px">18 дек, 09:10</span><span><span style="padding:4px 10px;border-radius:8px;background:#DDF6EA;color:#0B6A44;font-size:13px;font-weight:500">Выполнен</span></span><span style="text-align:right;font-weight:600;color:#0B7A4F;font-variant-numeric:tabular-nums">+1 500,00 ₽</span></div>
+          <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.1fr);gap:16px;padding:14px 0;border-bottom:1px solid #DDE3EA;align-items:center"><div style="display:flex;flex-direction:column"><span style="font-weight:500">Игорь Н.</span><span style="font-size:13px;color:#52606F">Исходящий</span></div><span style="color:#3D4A58;font-size:14px">18 дек, 08:55</span><span><span style="padding:4px 10px;border-radius:8px;background:#FFF0CC;color:#7A4B00;font-size:13px;font-weight:500">В обработке</span></span><span style="text-align:right;font-weight:600;font-variant-numeric:tabular-nums">−300,00 ₽</span></div>
+          <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.1fr);gap:16px;padding:14px 0;border-bottom:1px solid #DDE3EA;align-items:center"><div style="display:flex;flex-direction:column"><span style="font-weight:500">Ольга С.</span><span style="font-size:13px;color:#52606F">Исходящий</span></div><span style="color:#3D4A58;font-size:14px">15 дек, 18:02</span><span><span style="padding:4px 10px;border-radius:8px;background:#E8EDF2;color:#3D4A58;font-size:13px;font-weight:500">Возвращён</span></span><span style="text-align:right;font-weight:600;color:#52606F;font-variant-numeric:tabular-nums">2 000,00 ₽</span></div>
+          <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.1fr);gap:16px;padding:14px 0 4px;align-items:center"><div style="display:flex;flex-direction:column"><span style="font-weight:500">Дмитрий В.</span><span style="font-size:13px;color:#A1202C">Недостаточно средств</span></div><span style="color:#3D4A58;font-size:14px">12 дек, 21:40</span><span><span style="padding:4px 10px;border-radius:8px;background:#FDE3E6;color:#A1202C;font-size:13px;font-weight:500">Отклонён</span></span><span style="text-align:right;font-weight:600;color:#52606F;font-variant-numeric:tabular-nums">10 000,00 ₽</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;font-size:13px;color:#52606F"><span>Показано 5 из 23</span><div style="display:flex;gap:8px"><span style="padding:8px 14px;border:1px solid #7A8999;border-radius:10px">Назад</span><span style="padding:8px 14px;border:1px solid #7A8999;border-radius:10px;color:#0E1620">Дальше</span></div></div>
+        </section>
+        <aside aria-label="Детали перевода" style="background:#fff;border:1px solid #DDE3EA;border-radius:20px;padding:24px 26px;display:flex;flex-direction:column;gap:16px">
+          <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start"><span style="font-size:13px;color:#52606F">Перевод Марии К.</span><span style="font-family:'Space Grotesk',sans-serif;font-size:36px;font-weight:700;font-variant-numeric:tabular-nums">−5 000,00 ₽</span><span style="padding:4px 12px;border-radius:8px;background:#DDF6EA;color:#0B6A44;font-size:13px;font-weight:500">Выполнен</span></div>
+          <div style="display:flex;flex-direction:column">
+            <div style="display:flex;justify-content:space-between;padding:12px 0;border-top:1px solid #DDE3EA"><span style="font-size:14px;color:#52606F">Со счёта</span><span style="font-size:14px;font-weight:500">Рубли · №12</span></div>
+            <div style="display:flex;justify-content:space-between;padding:12px 0;border-top:1px solid #DDE3EA"><span style="font-size:14px;color:#52606F">Дата</span><span style="font-size:14px;font-weight:500">20 декабря, 14:32</span></div>
+            <div style="display:flex;justify-content:space-between;padding:12px 0;border-top:1px solid #DDE3EA"><span style="font-size:14px;color:#52606F">Комиссия</span><span style="font-size:14px;font-weight:500">50,00 ₽</span></div>
+            <div style="display:flex;justify-content:space-between;padding:12px 0;border-top:1px solid #DDE3EA"><span style="font-size:14px;color:#52606F">Списано</span><span style="font-size:14px;font-weight:600">5 050,00 ₽</span></div>
+          </div>
+          <button type="button" style="height:48px;border:1px solid #A1202C;border-radius:14px;background:#fff;color:#A1202C;font-size:15px;font-weight:600;font-family:inherit">Вернуть перевод</button>
+        </aside>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
