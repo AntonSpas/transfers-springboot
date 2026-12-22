@@ -2,6 +2,8 @@
   --bottom-nav-height: 64px;
   --side-nav-width: 256px;
   --content-max-width: 1440px;
+  /* До 1024 px раскладка телефонная: на планшете колонка центрируется и не растягивается. */
+  --mobile-content-max-width: 640px;
 
   min-height: 100vh;
 }
@@ -39,6 +41,10 @@
   margin: 0 auto;
   padding: 24px 24px calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 24px);
   outline: none;
+}
+
+.root[data-layout='mobile'] .content {
+  max-width: var(--mobile-content-max-width);
 }
 
 .root[data-layout='desktop'] .content {

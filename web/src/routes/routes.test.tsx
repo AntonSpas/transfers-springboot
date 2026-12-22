@@ -10,12 +10,24 @@ describe('маршруты', () => {
     ['/history', 'История'],
     ['/more', 'Ещё'],
     ['/notifications', 'Уведомления'],
-    ['/profile', 'Профиль'],
     ['/deposit', 'Пополнение счёта'],
     ['/accounts/new', 'Открыть счёт'],
   ])('%s показывает заголовок «%s»', (path, heading) => {
     renderApp(path);
     expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
+  });
+
+  it('профиль открывается на телефоне и планшете', () => {
+    for (const width of [390, 1023]) {
+      const { unmount } = renderApp('/profile', { width });
+      expect(screen.getByRole('heading', { level: 1, name: 'Профиль' })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('на десктопе профиля нет: адрес ведёт на главную', () => {
+    renderApp('/profile', { width: 1280 });
+    expect(screen.getByRole('heading', { level: 1, name: 'Главная' })).toBeInTheDocument();
   });
 
   it('вход и регистрация открываются без сессии и без меню', () => {
