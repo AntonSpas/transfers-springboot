@@ -61,6 +61,14 @@ describe('тема Mantine', () => {
     mockMatchMedia();
   });
 
+  it('активный сегмент переключателя красится в мятный акцент из токенов', () => {
+    renderWithTheme(<ThemeSwitcher />);
+    const root = screen.getByRole('radiogroup', { name: 'Тема оформления' });
+    const style = root.getAttribute('style') ?? '';
+    expect(style).toContain('--sc-color: var(--app-active-bg)');
+    expect(style).toContain('--sc-label-color: var(--app-accent-text)');
+  });
+
   it('текст на мятной кнопке подбирается автоматически и тёмный', () => {
     renderWithTheme(<Button>Отправить</Button>);
     const style = screen.getByRole('button', { name: 'Отправить' }).getAttribute('style') ?? '';

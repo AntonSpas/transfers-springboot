@@ -5,6 +5,7 @@ import {
   Menu,
   NumberInput,
   Paper,
+  SegmentedControl,
   PasswordInput,
   Select,
   TextInput,
@@ -64,6 +65,21 @@ export const theme = createTheme({
           fontWeight: 500,
           marginBottom: '0.375rem',
         },
+      },
+    }),
+    // Переключатель: рамка и поверхность из токенов, активный сегмент мятный, как в макете профиля.
+    SegmentedControl: SegmentedControl.extend({
+      // Разделителей между сегментами в макете нет.
+      defaultProps: { withItemsBorders: false },
+      vars: () => ({
+        root: {
+          '--sc-color': 'var(--app-active-bg)',
+          '--sc-label-color': 'var(--app-accent-text)',
+        },
+      }),
+      styles: {
+        root: { backgroundColor: 'var(--app-surface)', border: '1px solid var(--app-border)' },
+        indicator: { boxShadow: 'none' },
       },
     }),
     // Размер lg это высота 50 px: поля 48–52, кнопки 40–56, область нажатия не меньше 44.

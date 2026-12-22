@@ -35,3 +35,8 @@ body {
 html {
   overflow-x: clip;
 }
+
+/* Активный сегмент переключателя темы жирнее остальных, как в макете. */
+.mantine-SegmentedControl-label[data-active] {
+  font-weight: 600;
+}
