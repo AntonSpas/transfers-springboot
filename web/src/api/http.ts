@@ -6,6 +6,11 @@ export interface ApiFetchOptions {
   tokenStore: TokenStore;
   /** Подмена fetch для тестов; по умолчанию берётся глобальный fetch в момент запроса. */
   fetchImpl?: typeof fetch;
+  /**
+   * Вызывается при ответе 401 на запрос с токеном (параметр: токен, с которым запрос ушёл).
+   * Если вернула true, запрос повторяется один раз с обновлённым токеном.
+   */
+  onUnauthorized?: (usedToken: string | undefined) => Promise<boolean>;
 }
 
 /** Запросы входа, регистрации, обновления и выхода идут по cookie и без access-токена. */
@@ -44,22 +49,37 @@ async function moneyAsStrings(response: Response): Promise<Response> {
  *  - отдаёт деньги строками.
  */
 export function createApiFetch(options: ApiFetchOptions): (request: Request) => Promise<Response> {
-  return async (request) => {
+  async function send(request: Request, token: string | undefined): Promise<Response> {
     const headers = new Headers(request.headers);
     headers.set('Accept', 'application/json');
-    const token = options.tokenStore.get();
     if (token !== undefined && needsToken(request.url)) {
       headers.set('Authorization', `Bearer ${token}`);
     }
-
-    let response: Response;
     try {
-      response = await (options.fetchImpl ?? globalThis.fetch)(new Request(request, { headers }));
+      return await (options.fetchImpl ?? globalThis.fetch)(new Request(request, { headers }));
     } catch (error) {
       if (isAbort(error)) {
         throw error;
       }
       throw new NetworkError({ cause: error });
+    }
+  }
+
+  return async (request) => {
+    // Тело запроса читается один раз, поэтому для возможного повтора после 401 держим копию.
+    const retryCopy = options.onUnauthorized ? request.clone() : undefined;
+    const token = options.tokenStore.get();
+    let response = await send(request, token);
+
+    if (
+      response.status === 401 &&
+      retryCopy !== undefined &&
+      token !== undefined &&
+      needsToken(request.url) &&
+      (await options.onUnauthorized?.(token)) === true
+    ) {
+      await response.body?.cancel();
+      response = await send(retryCopy, options.tokenStore.get());
     }
 
     if (!response.ok) {

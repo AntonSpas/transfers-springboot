@@ -3,8 +3,10 @@ import '@fontsource-variable/space-grotesk/wght.css';
 import '@mantine/core/styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { session } from './api/instance';
 import { QueryProvider } from './api/QueryProvider';
 import { App } from './App';
+import { SessionProvider } from './auth/SessionProvider';
 import './theme/global.css';
 import { ThemeProvider } from './theme/ThemeProvider';
 
@@ -17,7 +19,9 @@ createRoot(container).render(
   <StrictMode>
     <ThemeProvider>
       <QueryProvider>
-        <App />
+        <SessionProvider service={session}>
+          <App />
+        </SessionProvider>
       </QueryProvider>
     </ThemeProvider>
   </StrictMode>,
