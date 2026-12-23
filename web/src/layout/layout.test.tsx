@@ -81,7 +81,10 @@ describe('боковое меню (от 1024 px)', () => {
     const user = userEvent.setup();
     renderApp('/', { width: 1280 });
     await user.click(screen.getByRole('button', { name: 'Меню пользователя' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Выйти' }));
+    // Один запрос вместо поиска по имени: при нагрузке анимация меню в jsdom успевает скрыть его между повторами.
+    const [logout] = await screen.findAllByRole('menuitem');
+    expect(logout).toHaveTextContent('Выйти');
+    await user.click(logout as HTMLElement);
     expect(screen.getByRole('heading', { level: 1, name: 'Вход' })).toBeInTheDocument();
   });
 

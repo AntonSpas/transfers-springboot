@@ -3,6 +3,7 @@ import '@fontsource-variable/space-grotesk/wght.css';
 import '@mantine/core/styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { QueryProvider } from './api/QueryProvider';
 import { App } from './App';
 import './theme/global.css';
 import { ThemeProvider } from './theme/ThemeProvider';
@@ -15,7 +16,9 @@ if (!container) {
 createRoot(container).render(
   <StrictMode>
     <ThemeProvider>
-      <App />
+      <QueryProvider>
+        <App />
+      </QueryProvider>
     </ThemeProvider>
   </StrictMode>,
 );

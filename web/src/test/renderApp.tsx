@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { QueryProvider } from '../api/QueryProvider';
 import { AuthStubContext } from '../auth/authStubContext';
 import { AppRoutes } from '../routes/AppRoutes';
 import { ThemeProvider } from '../theme/ThemeProvider';
@@ -18,12 +19,14 @@ export function renderApp(path: string, options: RenderAppOptions = {}) {
   const { width = 390, authenticated = true, prefersDark = false } = options;
   mockMatchMedia({ width, prefersDark });
   return render(
-    <ThemeProvider>
-      <AuthStubContext value={{ isAuthenticated: authenticated }}>
-        <MemoryRouter initialEntries={[path]}>
-          <AppRoutes />
-        </MemoryRouter>
-      </AuthStubContext>
+    <ThemeProvider env="test">
+      <QueryProvider>
+        <AuthStubContext value={{ isAuthenticated: authenticated }}>
+          <MemoryRouter initialEntries={[path]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AuthStubContext>
+      </QueryProvider>
     </ThemeProvider>,
   );
 }
