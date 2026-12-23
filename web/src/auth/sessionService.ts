@@ -3,6 +3,20 @@ import type { TokenStore } from '../api/tokenStore';
 /** `restoring`: идёт проверка cookie при старте; `authenticated`: токен в памяти; `anonymous`: нужен вход. */
 export type SessionStatus = 'restoring' | 'authenticated' | 'anonymous';
 
+/** Почему сессии нет: `signed-out` человек вышел сам, `expired` сервер отказал в обновлении токена. */
+export type EndReason = 'signed-out' | 'expired';
+
+/**
+ * Что известно о сессии. Объект заменяется целиком при каждом изменении (так нужно `useSyncExternalStore`).
+ * Почта известна только после входа или регистрации в этой вкладке и только в памяти: бэкенд её не отдаёт,
+ * после перезагрузки страницы её нет (план: `GET /auth/me`, см. HANDOFF).
+ */
+export interface SessionSnapshot {
+  status: SessionStatus;
+  email: string | undefined;
+  endReason: EndReason | undefined;
+}
+
 /**
  * Итог обновления токена. `rejected`: сервер сказал, что refresh-токен недействителен (401), сессия кончилась.
  * `failed`: ответ не получен или сервер ответил иначе (сеть, 5xx, 429): про сессию ничего не известно.
@@ -11,13 +25,14 @@ export type RefreshResult = 'ok' | 'rejected' | 'failed';
 
 export interface SessionService {
   getStatus: () => SessionStatus;
+  getSnapshot: () => SessionSnapshot;
   subscribe: (listener: () => void) => () => void;
   /** Подписка на конец сессии (выход или отказ в обновлении): здесь чистится кэш запросов. */
   onEnded: (listener: () => void) => () => void;
   /** Восстановление при старте: один раз, повторный вызов (StrictMode) возвращает тот же результат. */
   restore: () => Promise<void>;
   /** Принять токен после входа или регистрации. */
-  signIn: (accessToken: string) => void;
+  signIn: (accessToken: string, email?: string) => void;
   /** Выход: сервер отзывает refresh-токен, состояние очищается даже если сервер недоступен. */
   signOut: () => Promise<void>;
   /** Для `apiFetch`: ответ 401 на запрос с токеном `usedToken`. true: запрос стоит повторить. */
@@ -29,6 +44,8 @@ export interface SessionServiceOptions {
   baseUrl: string;
   /** Подмена fetch для тестов; по умолчанию глобальный fetch в момент запроса. */
   fetchImpl?: typeof fetch;
+  /** Только для тестов: начальный статус вместо `restoring`. */
+  initialStatus?: SessionStatus;
 }
 
 function isAuthResponse(value: unknown): value is { accessToken: string } {
@@ -57,24 +74,33 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       }),
     );
 
-  let status: SessionStatus = 'restoring';
+  let snapshot: SessionSnapshot = {
+    status: options.initialStatus ?? 'restoring',
+    email: undefined,
+    endReason: undefined,
+  };
   const listeners = new Set<() => void>();
   const endListeners = new Set<() => void>();
 
-  function setStatus(next: SessionStatus) {
-    if (next === status) {
+  function update(change: Partial<SessionSnapshot>) {
+    const next = { ...snapshot, ...change };
+    if (
+      next.status === snapshot.status &&
+      next.email === snapshot.email &&
+      next.endReason === snapshot.endReason
+    ) {
       return;
     }
-    status = next;
+    snapshot = next;
     listeners.forEach((listener) => {
       listener();
     });
   }
 
-  function endSession() {
+  function endSession(reason: EndReason | undefined) {
     tokenStore.clear();
-    const wasAuthenticated = status === 'authenticated';
-    setStatus('anonymous');
+    const wasAuthenticated = snapshot.status === 'authenticated';
+    update({ status: 'anonymous', email: undefined, endReason: reason });
     if (wasAuthenticated) {
       endListeners.forEach((listener) => {
         listener();
@@ -113,7 +139,8 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   let restoring: Promise<void> | undefined;
 
   return {
-    getStatus: () => status,
+    getStatus: () => snapshot.status,
+    getSnapshot: () => snapshot,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -123,18 +150,21 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       return () => endListeners.delete(listener);
     },
     restore: () => {
+      if (snapshot.status !== 'restoring') {
+        return Promise.resolve();
+      }
       restoring ??= refresh().then((result) => {
         if (result === 'ok') {
-          setStatus('authenticated');
+          update({ status: 'authenticated', endReason: undefined });
         } else {
-          endSession();
+          endSession(undefined);
         }
       });
       return restoring;
     },
-    signIn: (accessToken) => {
+    signIn: (accessToken, email) => {
       tokenStore.set(accessToken);
-      setStatus('authenticated');
+      update({ status: 'authenticated', email, endReason: undefined });
     },
     signOut: async () => {
       try {
@@ -144,7 +174,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       } catch {
         // Нет связи: локально выходим всё равно, cookie истечёт сама.
       }
-      endSession();
+      endSession('signed-out');
     },
     handleUnauthorized: async (usedToken) => {
       if (usedToken === undefined) {
@@ -157,7 +187,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       }
       const result = await refresh();
       if (result === 'rejected') {
-        endSession();
+        endSession('expired');
       }
       return result === 'ok';
     },

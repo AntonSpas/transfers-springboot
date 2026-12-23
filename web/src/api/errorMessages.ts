@@ -1,3 +1,4 @@
+import { plural } from '../lib/plural';
 import { ApiError, NetworkError } from './errors';
 
 /** «45 с», «3 мин»: для сообщений вида «повторите через …». */
@@ -6,6 +7,16 @@ export function formatWait(seconds: number): string {
     return `${String(Math.max(1, Math.ceil(seconds)))} с`;
   }
   return `${String(Math.ceil(seconds / 60))} мин`;
+}
+
+/** «45 секунд», «1 минуту», «14 минут»: для фраз вида «повторите через …». */
+export function formatWaitWords(seconds: number): string {
+  if (seconds < 60) {
+    const n = Math.max(1, Math.ceil(seconds));
+    return `${String(n)} ${plural(n, ['секунду', 'секунды', 'секунд'])}`;
+  }
+  const minutes = Math.ceil(seconds / 60);
+  return `${String(minutes)} ${plural(minutes, ['минуту', 'минуты', 'минут'])}`;
 }
 
 /**

@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router';
+import { GuestOnly } from '../auth/GuestOnly';
 import { RequireAuth } from '../auth/RequireAuth';
 import { AppLayout } from '../layout/AppLayout';
 import { DepositPage } from '../pages/DepositPage';
@@ -18,8 +19,10 @@ import { paths } from './paths';
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path={paths.login} element={<LoginPage />} />
-      <Route path={paths.register} element={<RegisterPage />} />
+      <Route element={<GuestOnly />}>
+        <Route path={paths.login} element={<LoginPage />} />
+        <Route path={paths.register} element={<RegisterPage />} />
+      </Route>
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route path={paths.home} element={<HomePage />} />

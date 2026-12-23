@@ -32,7 +32,7 @@ describe('маршруты', () => {
 
   it('вход и регистрация открываются без сессии и без меню', () => {
     renderApp('/login', { authenticated: false });
-    expect(screen.getByRole('heading', { level: 1, name: 'Вход' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'С возвращением' })).toBeInTheDocument();
     expect(
       screen.queryByRole('navigation', { name: 'Основная навигация' }),
     ).not.toBeInTheDocument();
@@ -42,15 +42,15 @@ describe('маршруты', () => {
     const user = userEvent.setup();
     renderApp('/login', { authenticated: false });
     await user.click(screen.getByRole('link', { name: 'Создать' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Регистрация' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Создать аккаунт' })).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Войти' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Вход' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'С возвращением' })).toBeInTheDocument();
   });
 
   it('защищённые страницы без сессии отправляют на вход', () => {
     for (const path of ['/', '/transfer', '/history', '/more', '/notifications', '/profile']) {
       const { unmount } = renderApp(path, { authenticated: false });
-      expect(screen.getByRole('heading', { level: 1, name: 'Вход' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'С возвращением' })).toBeInTheDocument();
       unmount();
     }
   });

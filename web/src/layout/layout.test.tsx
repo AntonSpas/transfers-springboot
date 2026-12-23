@@ -77,7 +77,7 @@ describe('боковое меню (от 1024 px)', () => {
     expect(items).toEqual(['Выйти']);
   });
 
-  it('«Выйти» из меню пользователя ведёт на экран входа (заглушка до 2.7)', async () => {
+  it('«Выйти» из меню пользователя завершает сессию и ведёт на экран входа', async () => {
     const user = userEvent.setup();
     renderApp('/', { width: 1280 });
     await user.click(screen.getByRole('button', { name: 'Меню пользователя' }));
@@ -85,7 +85,9 @@ describe('боковое меню (от 1024 px)', () => {
     const [logout] = await screen.findAllByRole('menuitem');
     expect(logout).toHaveTextContent('Выйти');
     await user.click(logout as HTMLElement);
-    expect(screen.getByRole('heading', { level: 1, name: 'Вход' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'С возвращением' }),
+    ).toBeInTheDocument();
   });
 
   it('контент лежит в одном элементе main', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeApiError, formatWait } from './errorMessages';
+import { describeApiError, formatWait, formatWaitWords } from './errorMessages';
 import { ApiError, NetworkError } from './errors';
 
 const err = (status: number, code: string, retryAfter?: number) =>
@@ -42,5 +42,18 @@ describe('describeApiError', () => {
   it('сообщение сервера пользователю не показывается', () => {
     expect(describeApiError(err(400, 'SOMETHING_NEW'))).not.toContain('технический');
     expect(describeApiError(new Error('stack trace here'))).not.toContain('stack');
+  });
+});
+
+describe('formatWaitWords', () => {
+  it.each([
+    [0, '1 секунду'],
+    [1, '1 секунду'],
+    [45, '45 секунд'],
+    [60, '1 минуту'],
+    [61, '2 минуты'],
+    [840, '14 минут'],
+  ])('%i с → «%s»', (seconds, expected) => {
+    expect(formatWaitWords(seconds)).toBe(expected);
   });
 });

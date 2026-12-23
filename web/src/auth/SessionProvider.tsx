@@ -17,7 +17,7 @@ interface SessionProviderProps {
  */
 export function SessionProvider({ service, children }: SessionProviderProps) {
   const queryClient = useQueryClient();
-  const status = useSyncExternalStore(service.subscribe, service.getStatus);
+  const { status } = useSyncExternalStore(service.subscribe, service.getSnapshot);
 
   useEffect(() => {
     void service.restore();

@@ -1,34 +1,84 @@
 import { Button, Stack, Text, Title } from '@mantine/core';
-import { Navigate, useNavigate } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { Link, Navigate } from 'react-router';
+import { accountsQueryOptions } from '../api/accounts';
+import { useSession } from '../auth/useSession';
+import { Chevron } from '../layout/Chevron';
 import { useIsDesktop } from '../layout/useIsDesktop';
+import { plural } from '../lib/plural';
 import { paths } from '../routes/paths';
 import { ThemeSwitcher } from '../theme/ThemeSwitcher';
+import classes from './ProfilePage.module.css';
 import { usePageTitle } from './usePageTitle';
 
+const ACCOUNT_FORMS = ['счёт', 'счёта', 'счетов'] as const;
+
+/** Профиль (телефон и планшет): почта и число счетов, тема, выход. На десктопе страницы нет. */
 export function ProfilePage() {
   usePageTitle('Профиль');
-  const navigate = useNavigate();
   const isDesktop = useIsDesktop();
+  const { email, signOut } = useSession();
+  const accounts = useQuery(accountsQueryOptions);
+
   // На десктопе отдельной страницы профиля нет: тема и пользователь уже в боковом меню.
   if (isDesktop) {
     return <Navigate to={paths.home} replace />;
   }
+
+  const title = email ?? 'Пользователь';
+  const count = accounts.data?.length;
+
   return (
     <Stack gap="lg" maw={480}>
-      <Title order={1}>Профиль</Title>
+      <div className={classes.heading}>
+        <Link to={paths.more} className={classes.back} aria-label="Назад">
+          <Chevron direction="left" />
+        </Link>
+        <Title order={1}>Профиль</Title>
+      </div>
+
+      <div className={classes.card}>
+        <span className={classes.avatar} aria-hidden="true">
+          {title.charAt(0).toUpperCase()}
+        </span>
+        <span className={classes.who}>
+          <span className={classes.email}>{title}</span>
+          {count === undefined ? null : (
+            <span className={classes.count}>
+              {String(count)} {plural(count, ACCOUNT_FORMS)}
+            </span>
+          )}
+        </span>
+      </div>
+
       <Stack gap="xs">
         <Text fw={500}>Тема оформления</Text>
         <ThemeSwitcher />
       </Stack>
-      {/* Заглушка: настоящий выход (POST /auth/logout) появится в задаче 2.7. */}
-      <Button
-        variant="default"
-        onClick={() => {
-          void navigate(paths.login);
-        }}
-      >
-        Выйти
-      </Button>
+
+      <Stack gap="xs">
+        <Text fw={500}>Сессия</Text>
+        <Button
+          variant="default"
+          // Красная кнопка по макету: цвета из токенов ошибки, фон прозрачный.
+          vars={() => ({
+            root: {
+              '--button-bg': 'transparent',
+              '--button-hover': 'var(--app-error-bg)',
+              '--button-color': 'var(--app-error-text)',
+              '--button-bd': '1px solid var(--app-error-border)',
+            },
+          })}
+          onClick={() => {
+            void signOut();
+          }}
+        >
+          Выйти
+        </Button>
+        <Text c="dimmed" size="sm">
+          После выхода продолжить сессию на этом устройстве нельзя, потребуется войти снова.
+        </Text>
+      </Stack>
     </Stack>
   );
 }
