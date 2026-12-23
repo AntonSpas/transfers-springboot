@@ -15,3 +15,23 @@ export const accountsQueryOptions = queryOptions({
 export async function requestCreateAccount(currency: string) {
   return unwrap(await api.account.POST('/accounts', { body: { currency } }));
 }
+
+/**
+ * `POST /accounts/{id}/deposits`. Ключ идемпотентности обязателен: сервер по нему отличает повтор той же попытки
+ * от нового пополнения. Ответ 201 (выполнено) и 200 (повтор) для клиента одинаковы.
+ */
+export async function requestDeposit(params: {
+  accountId: string;
+  amount: string;
+  idempotencyKey: string;
+}) {
+  return unwrap(
+    await api.account.POST('/accounts/{id}/deposits', {
+      params: {
+        path: { id: params.accountId },
+        header: { 'Idempotency-Key': params.idempotencyKey },
+      },
+      body: { amount: params.amount },
+    }),
+  );
+}

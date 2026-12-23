@@ -79,3 +79,37 @@ export function formatAmount(amount: string): string {
     maximumFractionDigits: 4,
   }).format(asDecimalString(amount));
 }
+
+const SCALE = 4;
+const SCALE_FACTOR = 10n ** BigInt(SCALE);
+
+function toUnits(amount: string): bigint {
+  const [whole = '0', fraction = ''] = amount.split('.');
+  return BigInt(whole) * SCALE_FACTOR + BigInt(fraction.padEnd(SCALE, '0'));
+}
+
+function fromUnits(units: bigint): string {
+  const whole = units / SCALE_FACTOR;
+  const fraction = (units % SCALE_FACTOR).toString().padStart(SCALE, '0').replace(/0+$/, '');
+  return fraction === '' ? whole.toString() : `${whole.toString()}.${fraction}`;
+}
+
+/**
+ * Сумма двух сумм без `number`: целые «десятитысячные» в BigInt. Нужна кнопкам «+1 000» в пополнении.
+ * Возвращает undefined, если слагаемое не сумма или результат не помещается в формат API (15 цифр).
+ */
+export function addAmounts(a: string, b: string): string | undefined {
+  if (!isAmountString(a) || !isAmountString(b)) {
+    return undefined;
+  }
+  const result = fromUnits(toUnits(a) + toUnits(b));
+  return isAmountString(result) ? result : undefined;
+}
+
+/** Знак валюты: «₽», «$», «€» (для подписей полей вроде «Сумма, ₽»). */
+export function currencySymbol(currency: string): string {
+  const part = formatterFor(currency)
+    .formatToParts(0)
+    .find((p) => p.type === 'currency');
+  return part?.value ?? currency;
+}

@@ -4,6 +4,11 @@
   gap: 12px;
 }
 
+.heading h1 {
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
 .back {
   display: flex;
   align-items: center;

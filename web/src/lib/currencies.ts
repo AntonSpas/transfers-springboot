@@ -18,3 +18,6 @@ export function currencyNameLower(code: string): string {
   const name = currencyName(code);
   return name === code ? code : name.toLowerCase();
 }
+
+/** Знаков после запятой у всех открываемых валют (`minor_units` на бэкенде: у RUB, USD и EUR два). */
+export const MINOR_UNITS = 2;

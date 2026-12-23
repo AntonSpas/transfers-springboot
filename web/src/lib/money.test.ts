@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addAmounts,
+  currencySymbol,
   formatAmount,
   formatMoney,
   isAmountString,
@@ -128,5 +130,32 @@ describe('formatMoney', () => {
 describe('formatAmount', () => {
   it('число без валюты', () => {
     expect(formatAmount('5000')).toBe('5\u00a0000,00');
+  });
+});
+
+describe('addAmounts', () => {
+  it.each([
+    ['0', '1000', '1000'],
+    ['20000', '1000', '21000'],
+    ['0.1', '0.2', '0.3'],
+    ['1.5', '1.5', '3'],
+    ['10.50', '0.50', '11'],
+    ['0.0001', '0.0001', '0.0002'],
+    ['999999999999998', '1', '999999999999999'],
+  ])('%s + %s = %s', (a, b, expected) => {
+    expect(addAmounts(a, b)).toBe(expected);
+  });
+  it('переполнение формата и мусор: undefined', () => {
+    expect(addAmounts('999999999999999', '1')).toBeUndefined();
+    expect(addAmounts('abc', '1')).toBeUndefined();
+    expect(addAmounts('1', '1,5')).toBeUndefined();
+  });
+});
+
+describe('currencySymbol', () => {
+  it('знаки валют', () => {
+    expect(currencySymbol('RUB')).toBe('₽');
+    expect(currencySymbol('USD')).toBe('$');
+    expect(currencySymbol('EUR')).toBe('€');
   });
 });
