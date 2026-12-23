@@ -10,3 +10,8 @@ export const accountsQueryOptions = queryOptions({
   queryKey: accountsQueryKey,
   queryFn: async () => unwrap(await api.account.GET('/accounts')),
 });
+
+/** `POST /accounts`: открыть счёт в валюте (RUB, USD, EUR). */
+export async function requestCreateAccount(currency: string) {
+  return unwrap(await api.account.POST('/accounts', { body: { currency } }));
+}
