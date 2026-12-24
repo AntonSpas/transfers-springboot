@@ -6,8 +6,9 @@ import { accountsQueryKey, accountsQueryOptions, requestDeposit } from '../api/a
 import { describeApiError } from '../api/errorMessages';
 import { transactionsQueryKey } from '../api/transactions';
 import { accountLabels } from '../accounts/accountLabels';
+import { checkAmountField } from '../lib/amountField';
 import { Chevron } from '../layout/Chevron';
-import { MINOR_UNITS, currencyName } from '../lib/currencies';
+import { currencyName } from '../lib/currencies';
 import { newIdempotencyKey } from '../lib/idempotency';
 import {
   addAmounts,
@@ -16,7 +17,6 @@ import {
   formatMoney,
   isPositiveAmount,
   parseAmountInput,
-  significantDecimals,
 } from '../lib/money';
 import { paths } from '../routes/paths';
 import classes from './DepositPage.module.css';
@@ -30,23 +30,6 @@ interface Attempt {
   key: string;
   accountId: string;
   amount: string;
-}
-
-function validateAmount(text: string): { amount?: string; error?: string } {
-  if (text.trim() === '') {
-    return { error: 'Введите сумму' };
-  }
-  const amount = parseAmountInput(text);
-  if (amount === undefined) {
-    return { error: 'Введите сумму цифрами, например 1000 или 1000,50' };
-  }
-  if (!isPositiveAmount(amount)) {
-    return { error: 'Сумма должна быть больше нуля' };
-  }
-  if (significantDecimals(amount) > MINOR_UNITS) {
-    return { error: 'Не больше двух знаков после запятой' };
-  }
-  return { amount };
 }
 
 /** Пополнение счёта. В макете это нижняя панель; здесь отдельная страница с тем же содержимым. */
@@ -80,7 +63,7 @@ export function DepositPage() {
   const labels = accountLabels(list);
   const wanted = chosenId ?? searchParams.get('account');
   const account = list.find((a) => a.id === wanted) ?? list[0];
-  const checked = validateAmount(text);
+  const checked = checkAmountField(text);
 
   function setAmountText(next: string) {
     setText(next);

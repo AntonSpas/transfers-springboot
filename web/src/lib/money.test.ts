@@ -4,6 +4,7 @@ import {
   currencySymbol,
   formatAmount,
   formatMoney,
+  isGreaterAmount,
   isAmountString,
   isPositiveAmount,
   parseAmountInput,
@@ -157,5 +158,19 @@ describe('currencySymbol', () => {
     expect(currencySymbol('RUB')).toBe('₽');
     expect(currencySymbol('USD')).toBe('$');
     expect(currencySymbol('EUR')).toBe('€');
+  });
+});
+
+describe('isGreaterAmount', () => {
+  it.each([
+    ['2', '1', true],
+    ['1', '1', false],
+    ['1.0001', '1', true],
+    ['10', '9.9999', true],
+    ['0.5', '0.50', false],
+    ['999999999999999.0001', '999999999999999', true],
+    ['abc', '1', false],
+  ])('%s > %s: %s', (a, b, expected) => {
+    expect(isGreaterAmount(a, b)).toBe(expected);
   });
 });

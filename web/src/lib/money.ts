@@ -113,3 +113,8 @@ export function currencySymbol(currency: string): string {
     .find((p) => p.type === 'currency');
   return part?.value ?? currency;
 }
+
+/** true, если `a` строго больше `b`. Сравнение без number; не суммы считаются несравнимыми (false). */
+export function isGreaterAmount(a: string, b: string): boolean {
+  return isAmountString(a) && isAmountString(b) && toUnits(a) > toUnits(b);
+}

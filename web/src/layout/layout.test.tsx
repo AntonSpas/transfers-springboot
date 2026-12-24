@@ -45,7 +45,7 @@ describe('нижняя панель (до 1024 px)', () => {
     const user = userEvent.setup();
     renderApp('/', { width: 390 });
     await user.click(within(mainNav()).getByRole('link', { name: 'Перевод' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Перевод' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Новый перевод' })).toBeInTheDocument();
   });
 });
 

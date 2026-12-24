@@ -6,7 +6,7 @@ import { renderApp } from '../test/renderApp';
 describe('маршруты', () => {
   it.each([
     ['/', 'Главная'],
-    ['/transfer', 'Перевод'],
+    ['/transfer', 'Новый перевод'],
     ['/history', 'История'],
     ['/more', 'Ещё'],
     ['/notifications', 'Уведомления'],
