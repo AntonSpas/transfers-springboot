@@ -4,6 +4,7 @@ import { useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { accountsQueryKey, accountsQueryOptions, requestDeposit } from '../api/accounts';
 import { describeApiError } from '../api/errorMessages';
+import { transactionsQueryKey } from '../api/transactions';
 import { accountLabels } from '../accounts/accountLabels';
 import { Chevron } from '../layout/Chevron';
 import { MINOR_UNITS, currencyName } from '../lib/currencies';
@@ -63,9 +64,12 @@ export function DepositPage() {
 
   const deposit = useMutation({
     mutationFn: requestDeposit,
-    onSuccess: async () => {
+    onSuccess: async (_operation, { accountId }) => {
       attempt.current = undefined;
-      await queryClient.invalidateQueries({ queryKey: accountsQueryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: accountsQueryKey }),
+        queryClient.invalidateQueries({ queryKey: transactionsQueryKey(accountId) }),
+      ]);
     },
     onError: (error) => {
       setFailure(describeDepositFailure(error));

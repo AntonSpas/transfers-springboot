@@ -134,6 +134,17 @@ describe('пополнение: отправка', () => {
     ).toBeGreaterThanOrEqual(2);
   });
 
+  it('после пополнения история этого счёта помечается устаревшей', async () => {
+    const user = userEvent.setup();
+    const mock = backend(oneAccount, () => ok('100', '200'));
+    const { queryClient } = renderApp('/deposit', { fetchImpl: mock.fetchImpl });
+    queryClient.setQueryData(['transactions', 'rub-1'], { pages: [], pageParams: [] });
+    await user.type(await screen.findByLabelText('Сумма, ₽'), '100');
+    await user.click(screen.getByRole('button', { name: /^Пополнить на/ }));
+    await screen.findByText(/Счёт пополнен на/);
+    expect(queryClient.getQueryState(['transactions', 'rub-1'])?.isInvalidated).toBe(true);
+  });
+
   it('200 (повтор того же ключа) выглядит так же, как 201', async () => {
     const user = userEvent.setup();
     const mock = backend(oneAccount, () => ok('100', '100', 200));
