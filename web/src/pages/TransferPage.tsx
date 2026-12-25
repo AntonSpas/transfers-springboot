@@ -149,7 +149,9 @@ export function TransferPage() {
     );
   }
 
-  if (accounts.isError) {
+  // Только если счета не прочитались ни разу. Сбой повторного чтения (например, после отправки, пока
+  // account-service лежит) не должен убирать экран результата и останавливать опрос статуса.
+  if (accounts.isLoadingError) {
     return (
       <Stack gap="lg" maw={480}>
         {heading}
@@ -175,9 +177,9 @@ export function TransferPage() {
         <TransferResult
           transfer={send.data}
           email={send.variables.email}
-          onAgain={() => {
+          onAgain={(status) => {
             // После отказа форма остаётся заполненной: исправить сумму и отправить заново.
-            if (send.data.status !== 'FAILED') {
+            if (status !== 'FAILED') {
               setEmail('');
               setText('');
             }

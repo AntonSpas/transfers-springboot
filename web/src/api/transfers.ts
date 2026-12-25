@@ -21,3 +21,18 @@ export async function requestTransfer(params: {
     }),
   );
 }
+
+/** Ключ кэша одного перевода. */
+export const transferQueryKey = (id: string) => ['transfer', id] as const;
+
+/** `GET /transfers/{id}`: текущее состояние своего перевода. */
+export async function requestTransferById(id: string, signal?: AbortSignal) {
+  return unwrap(
+    await api.transfer.GET('/transfers/{id}', {
+      params: { path: { id } },
+      ...(signal ? { signal } : {}),
+    }),
+  );
+}
+
+export type Transfer = Awaited<ReturnType<typeof requestTransferById>>;
