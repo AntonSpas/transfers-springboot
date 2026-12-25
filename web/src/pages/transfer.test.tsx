@@ -188,18 +188,4 @@ describe('перевод: форма', () => {
     await user.click(screen.getByRole('button', { name: /^Отправить/ }));
     expect(screen.queryByText('На счёте недостаточно денег')).not.toBeInTheDocument();
   });
-
-  it('всё заполнено и получатель найден: перевод пока не отправляется', async () => {
-    const user = userEvent.setup();
-    const mock = backend(() => found());
-    renderApp('/transfer', { fetchImpl: mock.fetchImpl });
-    await user.type(await emailField(), 'anna@example.com');
-    await user.type(screen.getByLabelText('Сумма, ₽'), '10');
-    await waitFor(() => {
-      expect(status()).toHaveTextContent('Счёт найден');
-    }, wait);
-    await user.click(screen.getByRole('button', { name: /^Отправить/ }));
-    expect(screen.getByText(/Отправка перевода появится в задаче 2\.12/)).toBeInTheDocument();
-    expect(mock.requests.some((r) => r.method === 'POST')).toBe(false);
-  });
 });

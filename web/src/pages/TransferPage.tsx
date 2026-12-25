@@ -1,15 +1,20 @@
 import { Button, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
-import { useState, type SubmitEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { accountLabels, splitMainAccount } from '../accounts/accountLabels';
-import { accountsQueryOptions } from '../api/accounts';
+import { accountsQueryKey, accountsQueryOptions } from '../api/accounts';
 import { describeApiError } from '../api/errorMessages';
+import { transactionsQueryKey } from '../api/transactions';
+import { requestTransfer } from '../api/transfers';
 import { validateEmail } from '../auth/validation';
 import { checkAmountField } from '../lib/amountField';
+import { newIdempotencyKey } from '../lib/idempotency';
 import { currencySymbol, formatMoney, isGreaterAmount } from '../lib/money';
 import { paths } from '../routes/paths';
 import { RecipientStatus } from '../transfer/RecipientStatus';
+import { describeTransferFailure } from '../transfer/transferErrors';
+import { TransferResult } from '../transfer/TransferResult';
 import { useRecipientLookup } from '../transfer/useRecipientLookup';
 import classes from './TransferPage.module.css';
 import { usePageTitle } from './usePageTitle';
@@ -17,12 +22,23 @@ import { usePageTitle } from './usePageTitle';
 interface Errors {
   email?: string;
   amount?: string;
+  /** Нажали «Отправить», пока получатель ещё не найден. */
+  waiting?: boolean;
+}
+
+/** Ключ привязан к данным перевода: те же данные это повтор попытки, другие это новый перевод. */
+interface Attempt {
+  key: string;
+  fromAccountId: string;
+  toAccountId: string;
+  amount: string;
+  currency: string;
 }
 
 /**
  * Новый перевод: счёт списания, почта получателя и сумма. Валюта перевода всегда равна валюте счёта списания:
  * получатель ищется по ней. Комиссию бэкенд считает при отправке, заранее она не показывается.
- * Сама отправка добавляется в задаче 2.12.
+ * Ключ идемпотентности живёт, пока открыта страница: повтор после сбоя идёт с тем же ключом.
  */
 export function TransferPage() {
   usePageTitle('Новый перевод');
@@ -33,7 +49,35 @@ export function TransferPage() {
   const [email, setEmail] = useState('');
   const [text, setText] = useState('');
   const [errors, setErrors] = useState<Errors>({});
-  const [ready, setReady] = useState(false);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const attempt = useRef<Attempt | undefined>(undefined);
+  // Не `isPending`: два нажатия подряд успевают пройти раньше, чем React перерисует экран.
+  const inFlight = useRef(false);
+  const queryClient = useQueryClient();
+
+  const send = useMutation({
+    mutationFn: (variables: Attempt & { email: string }) =>
+      requestTransfer({
+        fromAccountId: variables.fromAccountId,
+        toAccountId: variables.toAccountId,
+        amount: variables.amount,
+        currency: variables.currency,
+        idempotencyKey: variables.key,
+      }),
+    onSuccess: () => {
+      attempt.current = undefined;
+    },
+    onError: (error) => {
+      setFailure(describeTransferFailure(error));
+    },
+    // Балансы обновляются и после ошибки: при обрыве связи перевод мог пройти.
+    onSettled: (_transfer, _error, { fromAccountId, toAccountId }) => {
+      inFlight.current = false;
+      void queryClient.invalidateQueries({ queryKey: accountsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: transactionsQueryKey(fromAccountId) });
+      void queryClient.invalidateQueries({ queryKey: transactionsQueryKey(toAccountId) });
+    },
+  });
 
   const list = accounts.data ?? [];
   const labels = accountLabels(list);
@@ -44,31 +88,54 @@ export function TransferPage() {
 
   function changed() {
     setErrors({});
-    setReady(false);
+    setFailure(undefined);
   }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (account === undefined) {
+    if (account === undefined || inFlight.current) {
       return;
     }
     const next: Errors = {};
     const emailError = validateEmail(email.trim());
     if (emailError !== undefined) {
       next.email = emailError;
+    } else if (recipient.kind === 'idle' || recipient.kind === 'searching') {
+      next.waiting = true;
     }
+    const toAccountId =
+      recipient.kind === 'found' && recipient.accountId !== account.id
+        ? recipient.accountId
+        : undefined;
+    const previous = attempt.current;
+    const isRetry =
+      previous !== undefined &&
+      previous.fromAccountId === account.id &&
+      previous.toAccountId === toAccountId &&
+      previous.amount === checked.amount;
     if (checked.amount === undefined) {
       next.amount = checked.error ?? 'Введите сумму';
-    } else if (isGreaterAmount(checked.amount, account.balance)) {
+    } else if (!isRetry && isGreaterAmount(checked.amount, account.balance)) {
+      // При повторе не проверяем: если первый запрос всё же прошёл, баланс уже уменьшен.
       next.amount = 'На счёте недостаточно денег';
     }
     setErrors(next);
-    setReady(
-      next.email === undefined &&
-        next.amount === undefined &&
-        recipient.kind === 'found' &&
-        recipient.accountId !== account.id,
-    );
+    setFailure(undefined);
+    if (Object.keys(next).length > 0 || toAccountId === undefined || checked.amount === undefined) {
+      return;
+    }
+    const current: Attempt = isRetry
+      ? previous
+      : {
+          key: newIdempotencyKey(),
+          fromAccountId: account.id,
+          toAccountId,
+          amount: checked.amount,
+          currency: account.currency,
+        };
+    attempt.current = current;
+    inFlight.current = true;
+    send.mutate({ ...current, email: email.trim().toLowerCase() });
   }
 
   const heading = <Title order={1}>Новый перевод</Title>;
@@ -101,6 +168,27 @@ export function TransferPage() {
     );
   }
 
+  if (send.isSuccess) {
+    return (
+      <Stack gap="lg" maw={480}>
+        {heading}
+        <TransferResult
+          transfer={send.data}
+          email={send.variables.email}
+          onAgain={() => {
+            // После отказа форма остаётся заполненной: исправить сумму и отправить заново.
+            if (send.data.status !== 'FAILED') {
+              setEmail('');
+              setText('');
+            }
+            setErrors({});
+            send.reset();
+          }}
+        />
+      </Stack>
+    );
+  }
+
   if (account === undefined) {
     return (
       <Stack gap="lg" maw={480}>
@@ -122,62 +210,73 @@ export function TransferPage() {
     <Stack gap="lg" maw={480}>
       {heading}
       <form className={classes.form} onSubmit={handleSubmit} noValidate>
-        <NativeSelect
-          label="Со счёта"
-          value={account.id}
-          data={list.map((a) => ({
-            value: a.id,
-            label: `${labels.get(a.id) ?? a.currency} · ${formatMoney(a.balance, a.currency)}`,
-          }))}
-          onChange={(event) => {
-            setChosenId(event.currentTarget.value);
-            changed();
-          }}
-        />
+        {failure !== undefined ? (
+          <div role="alert" className={classes.banner}>
+            {failure}
+          </div>
+        ) : null}
+        <fieldset className={classes.fields} disabled={send.isPending}>
+          <NativeSelect
+            label="Со счёта"
+            value={account.id}
+            data={list.map((a) => ({
+              value: a.id,
+              label: `${labels.get(a.id) ?? a.currency} · ${formatMoney(a.balance, a.currency)}`,
+            }))}
+            onChange={(event) => {
+              setChosenId(event.currentTarget.value);
+              changed();
+            }}
+          />
 
-        <TextInput
-          label="Почта получателя"
-          type="email"
-          inputMode="email"
-          autoComplete="off"
-          value={email}
-          error={errors.email}
-          onChange={(event) => {
-            setEmail(event.currentTarget.value);
-            changed();
-          }}
-        />
-        <RecipientStatus
-          state={recipient}
-          currency={account.currency}
-          isSourceAccount={recipient.kind === 'found' && recipient.accountId === account.id}
-        />
+          <TextInput
+            label="Почта получателя"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            value={email}
+            error={
+              errors.waiting && (recipient.kind === 'idle' || recipient.kind === 'searching')
+                ? 'Дождитесь, пока найдётся получатель'
+                : errors.email
+            }
+            onChange={(event) => {
+              setEmail(event.currentTarget.value);
+              changed();
+            }}
+          />
+          <RecipientStatus
+            state={recipient}
+            currency={account.currency}
+            isSourceAccount={recipient.kind === 'found' && recipient.accountId === account.id}
+          />
 
-        <TextInput
-          label={`Сумма, ${currencySymbol(account.currency)}`}
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0,00"
-          size="xl"
-          classNames={{ input: classes.amountInput }}
-          value={text}
-          error={errors.amount}
-          onChange={(event) => {
-            setText(event.currentTarget.value);
-            changed();
-          }}
-        />
+          <TextInput
+            label={`Сумма, ${currencySymbol(account.currency)}`}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0,00"
+            size="xl"
+            classNames={{ input: classes.amountInput }}
+            value={text}
+            error={errors.amount}
+            onChange={(event) => {
+              setText(event.currentTarget.value);
+              changed();
+            }}
+          />
+        </fieldset>
 
         <p className={classes.fee}>Комиссия рассчитывается при отправке.</p>
 
-        <Button type="submit" size="xl" disabled={recipient.kind === 'rate-limited'}>
+        <Button
+          type="submit"
+          size="xl"
+          loading={send.isPending}
+          disabled={recipient.kind === 'rate-limited'}
+        >
           {buttonLabel}
         </Button>
-        {ready ? (
-          <p role="status" className={classes.note}>
-            Данные проверены. Отправка перевода появится в задаче 2.12.
-          </p>
-        ) : null}
         <p className={classes.note}>
           Если ответ задержится, перевод получит статус «В обработке», результат придёт
           уведомлением.
