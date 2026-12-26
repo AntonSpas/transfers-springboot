@@ -54,3 +54,17 @@ export function describeFailureReason(reason: string | null | undefined): string
       return 'Банк отклонил перевод.';
   }
 }
+
+/** Короткая причина отказа для строки списка. */
+export function shortFailureReason(reason: string | null | undefined): string {
+  switch (reason) {
+    case 'INSUFFICIENT_FUNDS':
+      return 'Недостаточно средств';
+    case 'CURRENCY_MISMATCH':
+      return 'Не совпадает валюта';
+    case 'ACCOUNT_NOT_FOUND':
+      return 'Счёт не найден';
+    default:
+      return 'Отклонён банком';
+  }
+}

@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { apiErrorResponse, createMockFetch, jsonText } from '../test/mockFetch';
+import { apiErrorResponse, createMockFetch, jsonText, emptyPage } from '../test/mockFetch';
 import { renderApp } from '../test/renderApp';
 
 const account = (id: string, currency: string, balance: string) =>
@@ -27,6 +27,9 @@ function backend(history: History, accounts = twoAccounts) {
     if (match?.[1] !== undefined) {
       return history(match[1], Number(url.searchParams.get('page')));
     }
+    if (new URL(r.url).pathname === '/transfers') {
+      return emptyPage();
+    }
     return jsonText('{}');
   });
   const historyRequests = () =>
@@ -51,7 +54,7 @@ describe('история операций', () => {
         ),
       ),
     );
-    renderApp('/history', { fetchImpl: mock.fetchImpl });
+    renderApp('/history?tab=operations', { fetchImpl: mock.fetchImpl });
     await screen.findAllByRole('listitem');
     expect(rows()[0]).toMatch(/^Перевод.*−5 050,00 ₽$/);
     expect(rows()[1]).toMatch(/^Пополнение.*\+20 000,00 ₽$/);
@@ -67,7 +70,7 @@ describe('история операций', () => {
         ? jsonText(page([operation('o3'), operation('o2')], 0, 2))
         : jsonText(page([operation('o2'), operation('o1')], 1, 2)),
     );
-    renderApp('/history', { fetchImpl: mock.fetchImpl });
+    renderApp('/history?tab=operations', { fetchImpl: mock.fetchImpl });
     await user.click(await screen.findByRole('button', { name: 'Показать ещё' }));
     expect(await screen.findAllByRole('listitem')).toHaveLength(3);
     expect(mock.historyRequests()).toEqual(['rub-1:?page=0&size=20', 'rub-1:?page=1&size=20']);
@@ -87,7 +90,7 @@ describe('история операций', () => {
       }
       return jsonText(page([operation('o1')], 1, 2));
     });
-    renderApp('/history', { fetchImpl: mock.fetchImpl });
+    renderApp('/history?tab=operations', { fetchImpl: mock.fetchImpl });
     await user.click(await screen.findByRole('button', { name: 'Показать ещё' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
@@ -98,7 +101,7 @@ describe('история операций', () => {
 
   it('пустой счёт: сообщение, без кнопки подгрузки', async () => {
     const mock = backend(() => jsonText(page([], 0, 0)));
-    renderApp('/history', { fetchImpl: mock.fetchImpl });
+    renderApp('/history?tab=operations', { fetchImpl: mock.fetchImpl });
     expect(await screen.findByText('По этому счёту операций пока нет.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Показать ещё' })).not.toBeInTheDocument();
   });
@@ -108,7 +111,7 @@ describe('история операций', () => {
     const mock = backend((id) =>
       jsonText(page([operation(`op-${id}`, 'DEPOSIT', id === 'rub-1' ? '111' : '222')], 0, 1)),
     );
-    renderApp('/history', { fetchImpl: mock.fetchImpl });
+    renderApp('/history?tab=operations', { fetchImpl: mock.fetchImpl });
     await screen.findAllByRole('listitem');
     await user.selectOptions(screen.getByLabelText('Счёт'), 'usd-1');
     expect(await screen.findByText(/222,00/)).toHaveTextContent('$');
@@ -125,7 +128,7 @@ describe('история операций', () => {
 
   it('на десктопе таблица с остатком', async () => {
     const mock = backend(() => jsonText(page([operation('o1', 'DEPOSIT', '100')], 0, 1)));
-    renderApp('/history', { fetchImpl: mock.fetchImpl, width: 1280 });
+    renderApp('/history?tab=operations', { fetchImpl: mock.fetchImpl, width: 1280 });
     const table = await screen.findByRole('table');
     expect(
       within(table)
@@ -146,7 +149,7 @@ describe('история операций', () => {
       }
       return jsonText(page([operation('o1')], 0, 1));
     });
-    renderApp('/history', { fetchImpl: mock.fetchImpl });
+    renderApp('/history?tab=operations', { fetchImpl: mock.fetchImpl });
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Этот счёт недоступен');
     expect(alert).not.toHaveTextContent('сообщение сервера');
@@ -156,7 +159,7 @@ describe('история операций', () => {
 
   it('нет счетов: предлагает открыть и операции не запрашивает', async () => {
     const mock = backend(() => jsonText(page([], 0, 0)), '[]');
-    renderApp('/history', { fetchImpl: mock.fetchImpl });
+    renderApp('/history?tab=operations', { fetchImpl: mock.fetchImpl });
     expect(await screen.findByRole('link', { name: 'Открыть счёт' })).toBeInTheDocument();
     expect(mock.historyRequests()).toEqual([]);
   });

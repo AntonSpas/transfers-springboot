@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query';
 import { unwrap } from './client';
 import { api } from './instance';
 
@@ -36,3 +37,49 @@ export async function requestTransferById(id: string, signal?: AbortSignal) {
 }
 
 export type Transfer = Awaited<ReturnType<typeof requestTransferById>>;
+
+/** Ключ кэша всех списков переводов; инвалидируется после отправки и смены статуса. */
+export const transfersQueryKey = ['transfers'] as const;
+
+export type TransferDirectionFilter = 'all' | 'outgoing' | 'incoming';
+export type TransferStatus = Transfer['status'];
+
+export interface TransferListParams {
+  direction: TransferDirectionFilter;
+  status: TransferStatus | undefined;
+  /** Только переводы за последние столько дней; без значения за всё время. */
+  days: number | undefined;
+  /** Номер страницы с нуля. */
+  page: number;
+  size: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** `GET /transfers`: свои переводы, новые сверху. */
+export function transfersQueryOptions(params: TransferListParams) {
+  const { direction, status, days, page, size } = params;
+  return queryOptions({
+    queryKey: [...transfersQueryKey, params] as const,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.transfer.GET('/transfers', {
+          params: {
+            query: {
+              direction,
+              page,
+              size,
+              ...(status ? { status } : {}),
+              // Начало периода считается в момент запроса, а не хранится в ключе кэша.
+              ...(days ? { from: new Date(Date.now() - days * DAY_MS).toISOString() } : {}),
+            },
+          },
+          signal,
+        }),
+      ),
+  });
+}
+
+export type TransferListItem = NonNullable<
+  Awaited<ReturnType<NonNullable<ReturnType<typeof transfersQueryOptions>['queryFn']>>>
+>['content'][number];

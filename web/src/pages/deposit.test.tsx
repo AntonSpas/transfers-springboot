@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { apiErrorResponse, createMockFetch, jsonText } from '../test/mockFetch';
+import { apiErrorResponse, createMockFetch, jsonText, emptyPage } from '../test/mockFetch';
 import { renderApp } from '../test/renderApp';
 
 const NBSP = '\u00a0';
@@ -26,6 +26,9 @@ function backend(accountsBody: string, deposit: Respond) {
     if (/\/deposits$/.test(path)) {
       depositCalls += 1;
       return deposit(depositCalls);
+    }
+    if (new URL(r.url).pathname === '/transfers') {
+      return emptyPage();
     }
     return jsonText('{}');
   });

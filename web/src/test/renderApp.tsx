@@ -33,6 +33,11 @@ const defaultFetch: typeof fetch = (input) => {
   if (new URL(request.url).pathname === '/auth/logout') {
     return Promise.resolve(new Response(null, { status: 204 }));
   }
+  if (new URL(request.url).pathname === '/transfers') {
+    return Promise.resolve(
+      jsonText('{"content":[],"page":0,"size":20,"totalElements":0,"totalPages":0}'),
+    );
+  }
   return Promise.resolve(jsonText('[]'));
 };
 

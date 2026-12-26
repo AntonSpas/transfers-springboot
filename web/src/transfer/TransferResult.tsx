@@ -58,8 +58,8 @@ export function TransferResult({ transfer: sent, email, onAgain }: TransferResul
         ) : null}
       </div>
       {status === 'PENDING' ? (
-        <Button component={Link} to={paths.history} size="lg">
-          К истории операций
+        <Button component={Link} to={`${paths.history}?tab=transfers`} size="lg">
+          К списку переводов
         </Button>
       ) : (
         <Button component={Link} to={paths.home} size="lg">

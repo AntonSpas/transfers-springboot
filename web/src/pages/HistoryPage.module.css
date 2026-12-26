@@ -1,7 +1,14 @@
-.section {
-  color: var(--app-text-secondary);
-  font-size: 1rem;
-  font-weight: 500;
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tabs {
+  flex: 1 1 280px;
+  max-width: 360px;
 }
 
 .select {

@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react';
 import { accountsQueryKey } from '../api/accounts';
 import { ApiError } from '../api/errors';
 import { transactionsQueryKey } from '../api/transactions';
-import { requestTransferById, transferQueryKey, type Transfer } from '../api/transfers';
+import {
+  requestTransferById,
+  transferQueryKey,
+  transfersQueryKey,
+  type Transfer,
+} from '../api/transfers';
 
 const FIRST_DELAY_MS = 1000;
 const MAX_DELAY_MS = 10_000;
@@ -71,6 +76,7 @@ export function useTransferStatus(initial: Transfer) {
       return;
     }
     void queryClient.invalidateQueries({ queryKey: accountsQueryKey });
+    void queryClient.invalidateQueries({ queryKey: transfersQueryKey });
     void queryClient.invalidateQueries({ queryKey: transactionsQueryKey(fromAccountId) });
     void queryClient.invalidateQueries({ queryKey: transactionsQueryKey(toAccountId) });
   }, [settled, fromAccountId, toAccountId, queryClient]);

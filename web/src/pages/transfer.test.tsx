@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { apiErrorResponse, createMockFetch, jsonText } from '../test/mockFetch';
+import { apiErrorResponse, createMockFetch, jsonText, emptyPage } from '../test/mockFetch';
 import { renderApp } from '../test/renderApp';
 
 const account = (id: string, currency: string, balance: string) =>
@@ -28,6 +28,9 @@ function backend(lookup: (email: string, currency: string, call: number) => Resp
         url.searchParams.get('currency') ?? '',
         calls,
       );
+    }
+    if (new URL(r.url).pathname === '/transfers') {
+      return emptyPage();
     }
     return jsonText('{}');
   });

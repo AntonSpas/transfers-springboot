@@ -53,3 +53,7 @@ export function apiErrorResponse(
     extra.headers,
   );
 }
+
+/** Пустая страница списка (переводы, операции): для тестов, которым список не важен. */
+export const emptyPage = () =>
+  jsonText('{"content":[],"page":0,"size":20,"totalElements":0,"totalPages":0}');

@@ -1,23 +1,32 @@
-import { Button, NativeSelect, Stack, Text, Title } from '@mantine/core';
+import { Button, NativeSelect, SegmentedControl, Stack, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { accountLabels, splitMainAccount } from '../accounts/accountLabels';
 import { accountsQueryOptions } from '../api/accounts';
 import { describeApiError } from '../api/errorMessages';
 import { AccountOperations } from '../history/AccountOperations';
+import { TransferHistory } from '../history/TransferHistory';
 import { formatMoney } from '../lib/money';
 import { paths } from '../routes/paths';
 import classes from './HistoryPage.module.css';
 import { usePageTitle } from './usePageTitle';
 
 /**
- * История: операции выбранного счёта. Выбор хранится в адресе (`?account=`), поэтому переживает перезагрузку
- * и кнопку «Назад». Вкладка «Переводы» добавляется в задаче 2.14.
+ * История: переводы и операции счёта. Вкладка и выбор хранятся в адресе (`?tab=`, `?account=`), поэтому
+ * переживают перезагрузку и кнопку «Назад». Переводы отдаёт transfer-service, поэтому их вкладка работает
+ * и тогда, когда счета не читаются.
  */
 export function HistoryPage() {
   usePageTitle('История');
   const [searchParams, setSearchParams] = useSearchParams();
   const accounts = useQuery(accountsQueryOptions);
+
+  // Адрес со счётом, но без вкладки, ведёт к операциям этого счёта.
+  const tab =
+    searchParams.get('tab') === 'operations' ||
+    (searchParams.get('tab') === null && searchParams.has('account'))
+      ? 'operations'
+      : 'transfers';
 
   const list = accounts.data ?? [];
   const labels = accountLabels(list);
@@ -62,7 +71,10 @@ export function HistoryPage() {
             label: `${labels.get(a.id) ?? a.currency} · ${formatMoney(a.balance, a.currency)}`,
           }))}
           onChange={(event) => {
-            setSearchParams({ account: event.currentTarget.value }, { replace: true });
+            setSearchParams(
+              { tab: 'operations', account: event.currentTarget.value },
+              { replace: true },
+            );
           }}
         />
         {/* key: при смене счёта состояние подгрузки начинается заново. */}
@@ -73,11 +85,22 @@ export function HistoryPage() {
 
   return (
     <Stack gap="md">
-      <Title order={1}>История</Title>
-      <Title order={2} className={classes.section}>
-        Операции счёта
-      </Title>
-      {body}
+      <div className={classes.header}>
+        <Title order={1}>История</Title>
+        <SegmentedControl
+          aria-label="Раздел истории"
+          className={classes.tabs}
+          value={tab}
+          data={[
+            { value: 'transfers', label: 'Переводы' },
+            { value: 'operations', label: 'Операции счёта' },
+          ]}
+          onChange={(value) => {
+            setSearchParams({ tab: value }, { replace: true });
+          }}
+        />
+      </div>
+      {tab === 'transfers' ? <TransferHistory ownIds={new Set(list.map((a) => a.id))} /> : body}
     </Stack>
   );
 }

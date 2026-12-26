@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { apiErrorResponse, createMockFetch, jsonText } from '../test/mockFetch';
+import { apiErrorResponse, createMockFetch, jsonText, emptyPage } from '../test/mockFetch';
 import { renderApp } from '../test/renderApp';
 
 const NBSP = '\u00a0';
@@ -28,6 +28,9 @@ function backend(accountsBody: string | (() => Response)) {
     }
     if (path === '/accounts' && r.method === 'POST') {
       return jsonText(account('new-1', 'EUR', '0'), 201);
+    }
+    if (new URL(r.url).pathname === '/transfers') {
+      return emptyPage();
     }
     return jsonText('{}');
   });

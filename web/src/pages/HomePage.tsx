@@ -6,6 +6,7 @@ import { describeApiError } from '../api/errorMessages';
 import { AccountCard } from '../accounts/AccountCard';
 import { accountLabels, splitMainAccount } from '../accounts/accountLabels';
 import { useSession } from '../auth/useSession';
+import { RecentTransfers } from '../history/RecentTransfers';
 import { useIsDesktop } from '../layout/useIsDesktop';
 import { paths } from '../routes/paths';
 import classes from './HomePage.module.css';
@@ -35,7 +36,7 @@ function AccountsSkeleton() {
   );
 }
 
-/** Главная: счета пользователя. Операции и переводы добавляются в задачах 2.10 и 2.14. */
+/** Главная: счета пользователя и последние переводы. */
 export function HomePage() {
   usePageTitle('Главная');
   const isDesktop = useIsDesktop();
@@ -137,6 +138,9 @@ export function HomePage() {
     <div className={classes.page}>
       {header}
       {body}
+      {main !== undefined || accounts.isLoadingError ? (
+        <RecentTransfers ownIds={new Set(list.map((a) => a.id))} />
+      ) : null}
     </div>
   );
 }

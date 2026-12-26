@@ -6,7 +6,7 @@ import { accountLabels, splitMainAccount } from '../accounts/accountLabels';
 import { accountsQueryKey, accountsQueryOptions } from '../api/accounts';
 import { describeApiError } from '../api/errorMessages';
 import { transactionsQueryKey } from '../api/transactions';
-import { requestTransfer } from '../api/transfers';
+import { requestTransfer, transfersQueryKey } from '../api/transfers';
 import { validateEmail } from '../auth/validation';
 import { checkAmountField } from '../lib/amountField';
 import { newIdempotencyKey } from '../lib/idempotency';
@@ -74,6 +74,7 @@ export function TransferPage() {
     onSettled: (_transfer, _error, { fromAccountId, toAccountId }) => {
       inFlight.current = false;
       void queryClient.invalidateQueries({ queryKey: accountsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: transfersQueryKey });
       void queryClient.invalidateQueries({ queryKey: transactionsQueryKey(fromAccountId) });
       void queryClient.invalidateQueries({ queryKey: transactionsQueryKey(toAccountId) });
     },

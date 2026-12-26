@@ -2,7 +2,7 @@ import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiErrorResponse, createMockFetch, jsonText } from '../test/mockFetch';
+import { apiErrorResponse, createMockFetch, jsonText, emptyPage } from '../test/mockFetch';
 import { renderApp } from '../test/renderApp';
 import { pollDelay } from '../transfer/useTransferStatus';
 
@@ -41,6 +41,9 @@ function backend(check: (call: number) => Response, down = false) {
     }
     if (url.pathname.endsWith('/transactions')) {
       return jsonText('{"content":[],"page":0,"size":20,"totalElements":0,"totalPages":0}');
+    }
+    if (new URL(r.url).pathname === '/transfers') {
+      return emptyPage();
     }
     return jsonText('{}');
   });
@@ -170,7 +173,7 @@ describe('перевод в обработке: опрос статуса', () =
   it('уход со страницы прекращает опрос', async () => {
     const { mock } = await send(pending);
     await wait(1100);
-    fireEvent.click(screen.getByRole('link', { name: 'К истории операций' }));
+    fireEvent.click(screen.getByRole('link', { name: 'К списку переводов' }));
     await wait(60_000);
     expect(mock.checks()).toBe(1);
   });

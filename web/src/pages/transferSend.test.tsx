@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { accountsQueryKey } from '../api/accounts';
-import { apiErrorResponse, createMockFetch, jsonText } from '../test/mockFetch';
+import { apiErrorResponse, createMockFetch, jsonText, emptyPage } from '../test/mockFetch';
 import { renderApp } from '../test/renderApp';
 
 const account = (id: string, balance: string) =>
@@ -30,6 +30,9 @@ function backend(send: (call: number) => Response | Promise<Response>) {
     if (url.pathname === '/transfers' && r.method === 'POST') {
       calls += 1;
       return send(calls);
+    }
+    if (new URL(r.url).pathname === '/transfers') {
+      return emptyPage();
     }
     return jsonText('{}');
   });
@@ -108,7 +111,7 @@ describe('перевод: отправка', () => {
     await user.click(submit());
     const card = await resultOf('Перевод в обработке');
     expect(card).toHaveTextContent('Отправлять перевод повторно не нужно');
-    expect(screen.getByRole('link', { name: 'К истории операций' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'К списку переводов' })).toBeInTheDocument();
   });
 
   it('«Ещё перевод» очищает получателя и сумму', async () => {

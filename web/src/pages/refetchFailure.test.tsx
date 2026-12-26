@@ -27,17 +27,21 @@ function backend() {
 describe('сбой повторного чтения счетов не убирает показанные данные', () => {
   it.each([
     ['главная', '/', () => screen.findByRole('link', { name: '+ Открыть счёт' })],
-    ['история', '/history', () => screen.findByLabelText('Счёт')],
+    ['история', '/history?tab=operations', () => screen.findByLabelText('Счёт')],
     ['пополнение', '/deposit', () => screen.findByLabelText('Сумма, ₽')],
   ])('%s', async (_name, path, content) => {
     const mock = backend();
     const { queryClient } = renderApp(path, { fetchImpl: mock.fetchImpl });
     await content();
     mock.state.down = true;
-    await act(() => queryClient.invalidateQueries({ queryKey: accountsQueryKey }));
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: accountsQueryKey });
+      // TanStack Query сообщает компонентам об изменении отложенно: даём экрану перерисоваться.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
     expect(mock.state.failed).toBeGreaterThan(0);
     expect(queryClient.getQueryState(accountsQueryKey)?.status).toBe('error');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(await content()).toBeInTheDocument();
+    await expect(content()).resolves.toBeInTheDocument();
   });
 });
