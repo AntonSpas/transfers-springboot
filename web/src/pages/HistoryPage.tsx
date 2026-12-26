@@ -27,7 +27,7 @@ export function HistoryPage() {
   let body;
   if (accounts.isPending) {
     body = <div role="status" aria-label="Загрузка счетов" className={classes.skeleton} />;
-  } else if (accounts.isError) {
+  } else if (accounts.isLoadingError) {
     body = (
       <div role="alert" className={classes.problem}>
         <p>{describeApiError(accounts.error)}</p>

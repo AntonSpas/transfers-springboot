@@ -118,7 +118,7 @@ export function DepositPage() {
     );
   }
 
-  if (accounts.isError) {
+  if (accounts.isLoadingError) {
     return (
       <Stack gap="lg" maw={480}>
         {heading}
