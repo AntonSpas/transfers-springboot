@@ -1,0 +1,110 @@
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.day {
+  margin: 0;
+  padding-bottom: 4px;
+  color: var(--app-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.list .row:last-child {
+  border-bottom: 0;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.time {
+  color: var(--app-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.amount {
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.incoming {
+  color: var(--app-amount-in);
+}
+
+.tableCard {
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: 16px;
+  background-color: var(--app-surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 14px 18px;
+  text-align: left;
+}
+
+.table th {
+  color: var(--app-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.table tbody tr {
+  border-top: 1px solid var(--app-border);
+}
+
+.table .right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.row,
+.table tbody tr {
+  position: relative;
+}
+
+.link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}

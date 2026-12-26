@@ -1,0 +1,39 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tabs {
+  flex: 1 1 280px;
+  max-width: 360px;
+}
+
+.select {
+  max-width: 480px;
+}
+
+.problem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--app-error-border);
+  border-radius: 14px;
+  background-color: var(--app-error-bg);
+  color: var(--app-error-text);
+}
+
+.problem p {
+  margin: 0;
+}
+
+.skeleton {
+  height: 240px;
+  border: 1px solid var(--app-border);
+  border-radius: 16px;
+  background-color: var(--app-surface);
+}
