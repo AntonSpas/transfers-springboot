@@ -5,9 +5,14 @@ export const paths = {
   home: '/',
   transfer: '/transfer',
   history: '/history',
+  transferDetails: '/history/transfers/:transferId',
   more: '/more',
   notifications: '/notifications',
   profile: '/profile',
   deposit: '/deposit',
   newAccount: '/accounts/new',
 } as const;
+
+export function transferDetailsPath(transferId: string): string {
+  return paths.transferDetails.replace(':transferId', encodeURIComponent(transferId));
+}

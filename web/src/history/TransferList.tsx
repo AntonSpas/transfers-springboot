@@ -1,5 +1,7 @@
+import { Link } from 'react-router';
 import type { TransferListItem } from '../api/transfers';
 import { formatDay, formatTime } from '../lib/dates';
+import { transferDetailsPath } from '../routes/paths';
 import { shortFailureReason } from '../transfer/transferErrors';
 import classes from './TransferList.module.css';
 import { STATUS_LABELS, transferAmount, transferTitle } from './transferRows';
@@ -29,6 +31,24 @@ function Amount({ item, ownIds }: { item: TransferListItem; ownIds: ReadonlySet<
   );
 }
 
+/**
+ * Название строки. У исходящего это ссылка на детали, растянутая на всю строку. Входящий не открывается:
+ * `GET /transfers/{id}` отдаёт перевод только отправителю.
+ */
+function Name({ item, ownIds }: { item: TransferListItem; ownIds: ReadonlySet<string> }) {
+  const title = transferTitle(item, ownIds);
+  return item.direction === 'INCOMING' ? (
+    <span className={classes.title}>{title}</span>
+  ) : (
+    <Link
+      to={transferDetailsPath(item.id)}
+      className={`${classes.title ?? ''} ${classes.link ?? ''}`}
+    >
+      {title}
+    </Link>
+  );
+}
+
 function Reason({ item }: { item: TransferListItem }) {
   return item.status === 'FAILED' && item.direction === 'OUTGOING' ? (
     <span className={classes.reason}>{shortFailureReason(item.failureReason)}</span>
@@ -42,7 +62,7 @@ export function TransferCards({ items, ownIds }: TransferListProps) {
       {items.map((item) => (
         <li key={item.id} className={classes.card}>
           <span className={classes.text}>
-            <span className={classes.title}>{transferTitle(item, ownIds)}</span>
+            <Name item={item} ownIds={ownIds} />
             <span className={classes.date}>{when(item)}</span>
             <Reason item={item} />
             <Badge status={item.status} />
@@ -74,7 +94,7 @@ export function TransferTable({ items, ownIds }: TransferListProps) {
             <tr key={item.id}>
               <td>
                 <span className={classes.text}>
-                  <span className={classes.title}>{transferTitle(item, ownIds)}</span>
+                  <Name item={item} ownIds={ownIds} />
                   <Reason item={item} />
                 </span>
               </td>

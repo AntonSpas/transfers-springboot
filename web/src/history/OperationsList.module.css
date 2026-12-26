@@ -91,3 +91,20 @@
   text-align: right;
   white-space: nowrap;
 }
+
+.row,
+.table tbody tr {
+  position: relative;
+}
+
+.link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}

@@ -31,6 +31,16 @@ export function isIncoming(type: OperationType): boolean {
   return INCOMING.has(type);
 }
 
+/**
+ * Перевод, который можно открыть из операции. Только со стороны отправителя (списание и возврат на его счёт):
+ * получателю `GET /transfers/{id}` отвечает 403.
+ */
+export function openableTransferId(operation: Operation): string | undefined {
+  return operation.type === 'TRANSFER_DEBIT' || operation.type === 'REVERSAL_CREDIT'
+    ? (operation.transferId ?? undefined)
+    : undefined;
+}
+
 /** «+20 000,00 ₽» или «−5 050,00 ₽» (настоящий знак минус, не дефис). */
 export function signedAmount(operation: Operation, currency: string): string {
   return `${isIncoming(operation.type) ? '+' : '−'}${formatMoney(operation.amount, currency)}`;

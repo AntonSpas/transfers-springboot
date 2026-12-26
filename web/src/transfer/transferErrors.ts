@@ -55,6 +55,30 @@ export function describeFailureReason(reason: string | null | undefined): string
   }
 }
 
+/** Ошибки возврата. Повтор безопасен всегда: вернуть перевод дважды сервер не даст. */
+export function describeReversalFailure(error: unknown): string {
+  const again = 'Повторное нажатие безопасно: деньги не вернутся дважды.';
+  if (error instanceof NetworkError) {
+    return `${describeApiError(error)} ${again}`;
+  }
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'REVERSAL_INSUFFICIENT_FUNDS':
+        return 'У получателя уже недостаточно денег, поэтому вернуть перевод нельзя.';
+      case 'REVERSAL_WINDOW_EXPIRED':
+        return 'Срок возврата истёк.';
+      case 'TRANSFER_NOT_REVERSIBLE':
+        return 'Этот перевод уже нельзя вернуть.';
+      default:
+        break;
+    }
+    if (error.status >= 500) {
+      return `${describeApiError(error)} ${again}`;
+    }
+  }
+  return describeApiError(error);
+}
+
 /** Короткая причина отказа для строки списка. */
 export function shortFailureReason(reason: string | null | undefined): string {
   switch (reason) {

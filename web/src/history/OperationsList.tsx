@@ -1,7 +1,16 @@
+import { Link } from 'react-router';
 import { formatDay, formatTime } from '../lib/dates';
 import { formatMoney } from '../lib/money';
+import { transferDetailsPath } from '../routes/paths';
 import classes from './OperationsList.module.css';
-import { groupByDay, isIncoming, operationTitle, signedAmount, type Operation } from './operations';
+import {
+  groupByDay,
+  isIncoming,
+  openableTransferId,
+  operationTitle,
+  signedAmount,
+  type Operation,
+} from './operations';
 
 interface OperationsProps {
   operations: readonly Operation[];
@@ -17,6 +26,19 @@ function amountClass(operation: Operation): string {
   return classNames(classes.amount, isIncoming(operation.type) && classes.incoming);
 }
 
+/** Название операции; если по ней есть что открыть, это ссылка на перевод. */
+function Name({ operation }: { operation: Operation }) {
+  const title = operationTitle(operation.type);
+  const transferId = openableTransferId(operation);
+  return transferId === undefined ? (
+    title
+  ) : (
+    <Link to={transferDetailsPath(transferId)} className={classes.link}>
+      {title}
+    </Link>
+  );
+}
+
 /** Телефон и планшет: строки по дням, как в макете. */
 export function OperationsList({ operations, currency }: OperationsProps) {
   return (
@@ -28,7 +50,9 @@ export function OperationsList({ operations, currency }: OperationsProps) {
             {group.operations.map((operation) => (
               <li key={operation.id} className={classes.row}>
                 <span className={classes.text}>
-                  <span className={classes.title}>{operationTitle(operation.type)}</span>
+                  <span className={classes.title}>
+                    <Name operation={operation} />
+                  </span>
                   <span className={classes.time}>{formatTime(operation.createdAt)}</span>
                 </span>
                 <span className={amountClass(operation)}>{signedAmount(operation, currency)}</span>
@@ -61,7 +85,9 @@ export function OperationsTable({ operations, currency }: OperationsProps) {
         <tbody>
           {operations.map((operation) => (
             <tr key={operation.id}>
-              <td className={classes.title}>{operationTitle(operation.type)}</td>
+              <td className={classes.title}>
+                <Name operation={operation} />
+              </td>
               <td className={classes.time}>
                 {formatDay(operation.createdAt)}, {formatTime(operation.createdAt)}
               </td>

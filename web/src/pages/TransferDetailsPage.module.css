@@ -1,0 +1,131 @@
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.heading h1 {
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  color: var(--app-text);
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 20px;
+  border: 1px solid var(--app-border);
+  border-radius: 20px;
+  background-color: var(--app-surface);
+  text-align: center;
+}
+
+.muted {
+  color: var(--app-text-secondary);
+  font-size: 0.875rem;
+}
+
+.amount {
+  font-family: 'Space Grotesk Variable', sans-serif;
+  font-size: 2.125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+  color: var(--app-text-secondary);
+  line-height: 1.45;
+}
+
+.badge {
+  padding: 2px 10px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.badge[data-status='COMPLETED'] {
+  background-color: var(--app-status-completed-bg);
+  color: var(--app-status-completed-fg);
+}
+
+.badge[data-status='PENDING'] {
+  background-color: var(--app-status-pending-bg);
+  color: var(--app-status-pending-fg);
+}
+
+.badge[data-status='REVERSED'] {
+  background-color: var(--app-status-reversed-bg);
+  color: var(--app-status-reversed-fg);
+}
+
+.badge[data-status='FAILED'] {
+  background-color: var(--app-status-failed-bg);
+  color: var(--app-status-failed-fg);
+}
+
+.rows {
+  margin: 0;
+  padding: 4px 16px;
+  border: 1px solid var(--app-border);
+  border-radius: 16px;
+  background-color: var(--app-surface);
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.row + .row {
+  border-top: 1px solid var(--app-border);
+}
+
+.row dt {
+  color: var(--app-text-secondary);
+}
+
+.row dd {
+  margin: 0;
+  text-align: right;
+}
+
+.skeleton {
+  height: 320px;
+  border: 1px solid var(--app-border);
+  border-radius: 16px;
+  background-color: var(--app-surface);
+}
+
+.problem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--app-error-border);
+  border-radius: 14px;
+  background-color: var(--app-error-bg);
+  color: var(--app-error-text);
+}
+
+.problem p {
+  margin: 0;
+}

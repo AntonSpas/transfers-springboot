@@ -12,6 +12,7 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { NotificationsPage } from '../pages/NotificationsPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RegisterPage } from '../pages/RegisterPage';
+import { TransferDetailsPage } from '../pages/TransferDetailsPage';
 import { TransferPage } from '../pages/TransferPage';
 import { paths } from './paths';
 
@@ -28,6 +29,7 @@ export function AppRoutes() {
           <Route path={paths.home} element={<HomePage />} />
           <Route path={paths.transfer} element={<TransferPage />} />
           <Route path={paths.history} element={<HistoryPage />} />
+          <Route path={paths.transferDetails} element={<TransferDetailsPage />} />
           <Route path={paths.more} element={<MorePage />} />
           <Route path={paths.notifications} element={<NotificationsPage />} />
           <Route path={paths.profile} element={<ProfilePage />} />

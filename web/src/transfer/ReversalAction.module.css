@@ -1,0 +1,27 @@
+.banner {
+  padding: 12px 14px;
+  border: 1px solid var(--app-error-border);
+  border-radius: 12px;
+  background-color: var(--app-error-bg);
+  color: var(--app-error-text);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.hint {
+  margin: 0;
+  color: var(--app-text-secondary);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.question {
+  margin: 0 0 16px;
+  line-height: 1.45;
+}
+
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}

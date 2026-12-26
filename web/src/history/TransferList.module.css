@@ -117,3 +117,30 @@
 .table .right {
   text-align: right;
 }
+
+.card,
+.table tbody tr {
+  position: relative;
+}
+
+.link {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Нажимается вся строка, а не только название. */
+.link::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.card:has(.link:hover),
+.table tbody tr:has(.link:hover) {
+  background-color: var(--app-active-bg);
+}
+
+.link:focus-visible::after {
+  outline: 2px solid var(--app-accent);
+  outline-offset: -2px;
+}

@@ -83,3 +83,11 @@ export function transfersQueryOptions(params: TransferListParams) {
 export type TransferListItem = NonNullable<
   Awaited<ReturnType<NonNullable<ReturnType<typeof transfersQueryOptions>['queryFn']>>>
 >['content'][number];
+
+/**
+ * `POST /transfers/{id}/reversal`: вернуть свой выполненный перевод целиком, вместе с комиссией. 201 (возврат
+ * проведён) и 200 (уже был возвращён) отдают один и тот же перевод, поэтому повтор безопасен.
+ */
+export async function requestReversal(id: string) {
+  return unwrap(await api.transfer.POST('/transfers/{id}/reversal', { params: { path: { id } } }));
+}
