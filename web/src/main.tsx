@@ -7,6 +7,7 @@ import { session } from './api/instance';
 import { QueryProvider } from './api/QueryProvider';
 import { App } from './App';
 import { SessionProvider } from './auth/SessionProvider';
+import { UpdatePrompt } from './pwa/UpdatePrompt';
 import './theme/global.css';
 import { ThemeProvider } from './theme/ThemeProvider';
 
@@ -18,6 +19,7 @@ if (!container) {
 createRoot(container).render(
   <StrictMode>
     <ThemeProvider>
+      <UpdatePrompt />
       <QueryProvider>
         <SessionProvider service={session}>
           <App />

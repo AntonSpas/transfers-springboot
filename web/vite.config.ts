@@ -1,14 +1,20 @@
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { createHttps } from './vite/https.ts';
 import { createProxy, type ProxyEnv } from './vite/proxy.ts';
+import { pwaOptions } from './vite/pwa.ts';
 
 export default defineConfig(({ mode }) => {
   // Только переменные DEV_PROXY_*: они нужны серверу разработки и в код приложения не попадают.
   const env = loadEnv(mode, process.cwd(), 'DEV_PROXY_') as ProxyEnv;
   const proxy = createProxy(env);
+  const https = createHttps(loadEnv(mode, process.cwd(), 'DEV_HTTPS_'));
+  // С сертификатом сервер открывается в локальную сеть (для телефона); без него только localhost.
+  const server = { proxy, ...(https ? { https, host: true } : {}) };
   return {
-    plugins: [react()],
+    plugins: [react(), VitePWA(pwaOptions)],
     build: {
       rolldownOptions: {
         output: {
@@ -29,9 +35,9 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    server: { proxy },
-    // Тот же прокси для `npm run preview`: им проверяется собранное приложение.
-    preview: { proxy },
+    server,
+    // Те же прокси и HTTPS для `npm run preview`: им проверяется собранное приложение и service worker.
+    preview: server,
     test: {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],

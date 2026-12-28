@@ -12,6 +12,10 @@ class ResizeObserverStub {
 vi.stubGlobal('ResizeObserver', ResizeObserverStub);
 
 beforeEach(() => {
+  // Тесты настроек сборки (vite/) идут в окружении node, где окна нет.
+  if (typeof window === 'undefined') {
+    return;
+  }
   window.localStorage.clear();
   document.documentElement.removeAttribute('data-mantine-color-scheme');
 });

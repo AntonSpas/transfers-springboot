@@ -49,13 +49,60 @@ describe('восстановление при старте', () => {
     ['429', () => apiErrorResponse(429, 'RATE_LIMITED', { headers: { 'Retry-After': '30' } })],
     ['ответ без токена', () => jsonText('{}')],
     ['не JSON', () => new Response('<html>', { status: 200 })],
-  ])('при сбое %s старт заканчивается экраном входа, а не зависанием', async (_name, respond) => {
+  ])('при сбое %s старт заканчивается статусом unreachable', async (_name, respond) => {
     const { session } = setup(respond);
     await session.restore();
-    expect(session.getStatus()).toBe('anonymous');
+    expect(session.getStatus()).toBe('unreachable');
   });
 
-  it('нет связи: статус anonymous', async () => {
+  it('из unreachable повторный restore проверяет снова и входит', async () => {
+    let calls = 0;
+    const { session, tokenStore } = setup(() => {
+      calls += 1;
+      return calls === 1
+        ? apiErrorResponse(503, 'SERVICE_UNAVAILABLE')
+        : jsonText(authBody('tok-2'));
+    });
+    await session.restore();
+    const retry = session.restore();
+    // пока идёт повторная проверка, статус не меняется
+    expect(session.getStatus()).toBe('unreachable');
+    await Promise.all([retry, session.restore()]);
+    expect(calls).toBe(2);
+    expect(session.getStatus()).toBe('authenticated');
+    expect(tokenStore.get()).toBe('tok-2');
+  });
+
+  it('обновление идёт под замком браузера: вкладки не тратят один refresh-токен разом', async () => {
+    // Простейшая замена Web Locks: задания выполняются строго по очереди.
+    const names: string[] = [];
+    let queue: Promise<unknown> = Promise.resolve();
+    const request = (name: string, task: () => Promise<unknown>) => {
+      names.push(name);
+      const result = queue.then(task);
+      queue = result;
+      return result;
+    };
+    vi.stubGlobal('navigator', { locks: { request } });
+    let running = 0;
+    let maxRunning = 0;
+    const respond = async () => {
+      running += 1;
+      maxRunning = Math.max(maxRunning, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      return jsonText(authBody('tok'));
+    };
+    // две вкладки: две независимые сессии
+    const first = setup(respond);
+    const second = setup(respond);
+    await Promise.all([first.session.restore(), second.session.restore()]);
+    expect(names).toEqual(['transfers-session-refresh', 'transfers-session-refresh']);
+    expect(maxRunning).toBe(1);
+    expect(second.session.getStatus()).toBe('authenticated');
+  });
+
+  it('нет связи: статус unreachable', async () => {
     const tokenStore = createTokenStore();
     const session = createSessionService({
       tokenStore,
@@ -63,7 +110,7 @@ describe('восстановление при старте', () => {
       fetchImpl: () => Promise.reject(new TypeError('Failed to fetch')),
     });
     await session.restore();
-    expect(session.getStatus()).toBe('anonymous');
+    expect(session.getStatus()).toBe('unreachable');
   });
 
   it('повторный restore (StrictMode) не делает второй запрос: refresh-токен одноразовый', async () => {

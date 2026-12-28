@@ -15,4 +15,9 @@
     scheme === 'dark' ||
     (scheme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.setAttribute('data-mantine-color-scheme', dark ? 'dark' : 'light');
+  // Цвет статус-бара под тему (значения --app-bg из src/theme/tokens.ts)
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', dark ? '#0B0F14' : '#F3F6F8');
+  }
 })();

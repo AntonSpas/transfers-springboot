@@ -1,6 +1,7 @@
 import { MantineProvider } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { cssVariablesResolver, theme } from './theme';
+import { ThemeColorMeta } from './ThemeColorMeta';
 
 interface ThemeProviderProps {
   children: ReactNode;
@@ -20,6 +21,7 @@ export function ThemeProvider({ children, env = 'default' }: ThemeProviderProps)
       defaultColorScheme="auto"
       env={env}
     >
+      <ThemeColorMeta />
       {children}
     </MantineProvider>
   );

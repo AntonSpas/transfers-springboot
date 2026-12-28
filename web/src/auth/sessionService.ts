@@ -1,7 +1,10 @@
 import type { TokenStore } from '../api/tokenStore';
 
-/** `restoring`: идёт проверка cookie при старте; `authenticated`: токен в памяти; `anonymous`: нужен вход. */
-export type SessionStatus = 'restoring' | 'authenticated' | 'anonymous';
+/**
+ * `restoring`: идёт проверка cookie при старте; `authenticated`: токен в памяти; `anonymous`: нужен вход;
+ * `unreachable`: проверить cookie не удалось (нет связи или сервер не работает), входить пока рано.
+ */
+export type SessionStatus = 'restoring' | 'authenticated' | 'anonymous' | 'unreachable';
 
 /** Почему сессии нет: `signed-out` человек вышел сам, `expired` сервер отказал в обновлении токена. */
 export type EndReason = 'signed-out' | 'expired';
@@ -29,7 +32,10 @@ export interface SessionService {
   subscribe: (listener: () => void) => () => void;
   /** Подписка на конец сессии (выход или отказ в обновлении): здесь чистится кэш запросов. */
   onEnded: (listener: () => void) => () => void;
-  /** Восстановление при старте: один раз, повторный вызов (StrictMode) возвращает тот же результат. */
+  /**
+   * Восстановление при старте: повторный вызов, пока идёт проверка (StrictMode), возвращает тот же результат.
+   * Из `unreachable` вызов повторяет проверку.
+   */
   restore: () => Promise<void>;
   /** Принять токен после входа или регистрации. */
   signIn: (accessToken: string, email?: string) => void;
@@ -37,6 +43,16 @@ export interface SessionService {
   signOut: () => Promise<void>;
   /** Для `apiFetch`: ответ 401 на запрос с токеном `usedToken`. true: запрос стоит повторить. */
   handleUnauthorized: (usedToken: string | undefined) => Promise<boolean>;
+}
+
+/**
+ * Выполняет обновление токена по очереди во всех вкладках. Без этого две вкладки, перезагрузившиеся разом
+ * (например после обновления приложения), отправили бы один и тот же refresh-токен, и бэкенд отозвал бы
+ * всю сессию как украденную. Web Locks есть только в защищённом контексте (HTTPS или localhost);
+ * где их нет, запрос идёт без очереди.
+ */
+function withRefreshLock(task: () => Promise<RefreshResult>): Promise<RefreshResult> {
+  return 'locks' in navigator ? navigator.locks.request('transfers-session-refresh', task) : task();
 }
 
 export interface SessionServiceOptions {
@@ -109,10 +125,11 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   }
 
   // Один refresh на всех: refresh-токен одноразовый, второй параллельный вызов с тем же cookie сломал бы сессию.
+  // Внутри вкладки это обеспечивает `refreshing`, между вкладками замок браузера (withRefreshLock).
   let refreshing: Promise<RefreshResult> | undefined;
 
   function refresh(): Promise<RefreshResult> {
-    refreshing ??= (async (): Promise<RefreshResult> => {
+    refreshing ??= withRefreshLock(async (): Promise<RefreshResult> => {
       try {
         const response = await send('/auth/refresh');
         if (response.status === 401) {
@@ -129,10 +146,10 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
         return 'ok';
       } catch {
         return 'failed';
-      } finally {
-        refreshing = undefined;
       }
-    })();
+    }).finally(() => {
+      refreshing = undefined;
+    });
     return refreshing;
   }
 
@@ -150,16 +167,23 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       return () => endListeners.delete(listener);
     },
     restore: () => {
-      if (snapshot.status !== 'restoring') {
+      if (snapshot.status !== 'restoring' && snapshot.status !== 'unreachable') {
         return Promise.resolve();
       }
-      restoring ??= refresh().then((result) => {
-        if (result === 'ok') {
-          update({ status: 'authenticated', endReason: undefined });
-        } else {
-          endSession(undefined);
-        }
-      });
+      // Статус остаётся `unreachable`, пока идёт повторная проверка: экран не мигает загрузкой.
+      restoring ??= refresh()
+        .then((result) => {
+          if (result === 'ok') {
+            update({ status: 'authenticated', endReason: undefined });
+          } else if (result === 'rejected') {
+            endSession(undefined);
+          } else {
+            update({ status: 'unreachable' });
+          }
+        })
+        .finally(() => {
+          restoring = undefined;
+        });
       return restoring;
     },
     signIn: (accessToken, email) => {
