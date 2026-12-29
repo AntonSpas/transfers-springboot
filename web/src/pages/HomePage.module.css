@@ -1,0 +1,120 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.headerMobile {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.greeting {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--app-text-secondary);
+  font-size: 0.875rem;
+}
+
+.sub {
+  font-family: 'Space Grotesk Variable', sans-serif;
+}
+
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background-color: var(--app-active-bg);
+  color: var(--app-accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.headerDesktop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mainCell {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 1024px) {
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+  }
+
+  .mainCell {
+    grid-column: span 2;
+  }
+}
+
+.addAccount {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  border: 1px dashed var(--app-border-input);
+  border-radius: 14px;
+  color: var(--app-accent-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.problem,
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--app-border);
+  border-radius: 16px;
+  background-color: var(--app-surface);
+}
+
+.problem {
+  border-color: var(--app-error-border);
+  background-color: var(--app-error-bg);
+  color: var(--app-error-text);
+}
+
+.problem p,
+.empty p {
+  margin: 0;
+}
+
+.emptyTitle {
+  font-family: 'Space Grotesk Variable', sans-serif;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.emptyText {
+  color: var(--app-text-secondary);
+}

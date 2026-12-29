@@ -1,0 +1,290 @@
+import { Button, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState, type SubmitEvent } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { accountLabels, splitMainAccount } from '../accounts/accountLabels';
+import { accountsQueryKey, accountsQueryOptions } from '../api/accounts';
+import { describeApiError } from '../api/errorMessages';
+import { transactionsQueryKey } from '../api/transactions';
+import { requestTransfer, transfersQueryKey } from '../api/transfers';
+import { validateEmail } from '../auth/validation';
+import { checkAmountField } from '../lib/amountField';
+import { newIdempotencyKey } from '../lib/idempotency';
+import { currencySymbol, formatMoney, isGreaterAmount } from '../lib/money';
+import { paths } from '../routes/paths';
+import { RecipientStatus } from '../transfer/RecipientStatus';
+import { describeTransferFailure } from '../transfer/transferErrors';
+import { TransferResult } from '../transfer/TransferResult';
+import { useRecipientLookup } from '../transfer/useRecipientLookup';
+import classes from './TransferPage.module.css';
+import { usePageTitle } from './usePageTitle';
+
+interface Errors {
+  email?: string;
+  amount?: string;
+  /** Нажали «Отправить», пока получатель ещё не найден. */
+  waiting?: boolean;
+}
+
+/** Ключ привязан к данным перевода: те же данные это повтор попытки, другие это новый перевод. */
+interface Attempt {
+  key: string;
+  fromAccountId: string;
+  toAccountId: string;
+  amount: string;
+  currency: string;
+}
+
+/**
+ * Новый перевод: счёт списания, почта получателя и сумма. Валюта перевода всегда равна валюте счёта списания:
+ * получатель ищется по ней. Комиссию бэкенд считает при отправке, заранее она не показывается.
+ * Ключ идемпотентности живёт, пока открыта страница: повтор после сбоя идёт с тем же ключом.
+ */
+export function TransferPage() {
+  usePageTitle('Новый перевод');
+  const [searchParams] = useSearchParams();
+  const accounts = useQuery(accountsQueryOptions);
+
+  const [chosenId, setChosenId] = useState<string | undefined>(undefined);
+  const [email, setEmail] = useState('');
+  const [text, setText] = useState('');
+  const [errors, setErrors] = useState<Errors>({});
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const attempt = useRef<Attempt | undefined>(undefined);
+  // Не `isPending`: два нажатия подряд успевают пройти раньше, чем React перерисует экран.
+  const inFlight = useRef(false);
+  const queryClient = useQueryClient();
+
+  const send = useMutation({
+    mutationFn: (variables: Attempt & { email: string }) =>
+      requestTransfer({
+        fromAccountId: variables.fromAccountId,
+        toAccountId: variables.toAccountId,
+        amount: variables.amount,
+        currency: variables.currency,
+        idempotencyKey: variables.key,
+      }),
+    onSuccess: () => {
+      attempt.current = undefined;
+    },
+    onError: (error) => {
+      setFailure(describeTransferFailure(error));
+    },
+    // Балансы обновляются и после ошибки: при обрыве связи перевод мог пройти.
+    onSettled: (_transfer, _error, { fromAccountId, toAccountId }) => {
+      inFlight.current = false;
+      void queryClient.invalidateQueries({ queryKey: accountsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: transfersQueryKey });
+      void queryClient.invalidateQueries({ queryKey: transactionsQueryKey(fromAccountId) });
+      void queryClient.invalidateQueries({ queryKey: transactionsQueryKey(toAccountId) });
+    },
+  });
+
+  const list = accounts.data ?? [];
+  const labels = accountLabels(list);
+  const wanted = chosenId ?? searchParams.get('from');
+  const account = list.find((a) => a.id === wanted) ?? splitMainAccount(list).main;
+  const recipient = useRecipientLookup(email, account?.currency);
+  const checked = checkAmountField(text);
+
+  function changed() {
+    setErrors({});
+    setFailure(undefined);
+  }
+
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (account === undefined || inFlight.current) {
+      return;
+    }
+    const next: Errors = {};
+    const emailError = validateEmail(email.trim());
+    if (emailError !== undefined) {
+      next.email = emailError;
+    } else if (recipient.kind === 'idle' || recipient.kind === 'searching') {
+      next.waiting = true;
+    }
+    const toAccountId =
+      recipient.kind === 'found' && recipient.accountId !== account.id
+        ? recipient.accountId
+        : undefined;
+    const previous = attempt.current;
+    const isRetry =
+      previous !== undefined &&
+      previous.fromAccountId === account.id &&
+      previous.toAccountId === toAccountId &&
+      previous.amount === checked.amount;
+    if (checked.amount === undefined) {
+      next.amount = checked.error ?? 'Введите сумму';
+    } else if (!isRetry && isGreaterAmount(checked.amount, account.balance)) {
+      // При повторе не проверяем: если первый запрос всё же прошёл, баланс уже уменьшен.
+      next.amount = 'На счёте недостаточно денег';
+    }
+    setErrors(next);
+    setFailure(undefined);
+    if (Object.keys(next).length > 0 || toAccountId === undefined || checked.amount === undefined) {
+      return;
+    }
+    const current: Attempt = isRetry
+      ? previous
+      : {
+          key: newIdempotencyKey(),
+          fromAccountId: account.id,
+          toAccountId,
+          amount: checked.amount,
+          currency: account.currency,
+        };
+    attempt.current = current;
+    inFlight.current = true;
+    send.mutate({ ...current, email: email.trim().toLowerCase() });
+  }
+
+  const heading = <Title order={1}>Новый перевод</Title>;
+
+  if (accounts.isPending) {
+    return (
+      <Stack gap="lg" maw={480}>
+        {heading}
+        <div role="status" aria-label="Загрузка счетов" className={classes.skeleton} />
+      </Stack>
+    );
+  }
+
+  // Только если счета не прочитались ни разу. Сбой повторного чтения (например, после отправки, пока
+  // account-service лежит) не должен убирать экран результата и останавливать опрос статуса.
+  if (accounts.isLoadingError) {
+    return (
+      <Stack gap="lg" maw={480}>
+        {heading}
+        <div role="alert" className={classes.banner}>
+          <p>{describeApiError(accounts.error)}</p>
+          <Button
+            variant="default"
+            onClick={() => {
+              void accounts.refetch();
+            }}
+          >
+            Повторить
+          </Button>
+        </div>
+      </Stack>
+    );
+  }
+
+  if (send.isSuccess) {
+    return (
+      <Stack gap="lg" maw={480}>
+        {heading}
+        <TransferResult
+          transfer={send.data}
+          email={send.variables.email}
+          onAgain={(status) => {
+            // После отказа форма остаётся заполненной: исправить сумму и отправить заново.
+            if (status !== 'FAILED') {
+              setEmail('');
+              setText('');
+            }
+            setErrors({});
+            send.reset();
+          }}
+        />
+      </Stack>
+    );
+  }
+
+  if (account === undefined) {
+    return (
+      <Stack gap="lg" maw={480}>
+        {heading}
+        <Text c="dimmed">У вас пока нет счетов. Откройте счёт и пополните его.</Text>
+        <Button component={Link} to={paths.newAccount} size="lg">
+          Открыть счёт
+        </Button>
+      </Stack>
+    );
+  }
+
+  const buttonLabel =
+    checked.amount === undefined
+      ? 'Отправить'
+      : `Отправить ${formatMoney(checked.amount, account.currency)}`;
+
+  return (
+    <Stack gap="lg" maw={480}>
+      {heading}
+      <form className={classes.form} onSubmit={handleSubmit} noValidate>
+        {failure !== undefined ? (
+          <div role="alert" className={classes.banner}>
+            {failure}
+          </div>
+        ) : null}
+        <fieldset className={classes.fields} disabled={send.isPending}>
+          <NativeSelect
+            label="Со счёта"
+            value={account.id}
+            data={list.map((a) => ({
+              value: a.id,
+              label: `${labels.get(a.id) ?? a.currency} · ${formatMoney(a.balance, a.currency)}`,
+            }))}
+            onChange={(event) => {
+              setChosenId(event.currentTarget.value);
+              changed();
+            }}
+          />
+
+          <TextInput
+            label="Почта получателя"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            value={email}
+            error={
+              errors.waiting && (recipient.kind === 'idle' || recipient.kind === 'searching')
+                ? 'Дождитесь, пока найдётся получатель'
+                : errors.email
+            }
+            onChange={(event) => {
+              setEmail(event.currentTarget.value);
+              changed();
+            }}
+          />
+          <RecipientStatus
+            state={recipient}
+            currency={account.currency}
+            isSourceAccount={recipient.kind === 'found' && recipient.accountId === account.id}
+          />
+
+          <TextInput
+            label={`Сумма, ${currencySymbol(account.currency)}`}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0,00"
+            size="xl"
+            classNames={{ input: classes.amountInput }}
+            value={text}
+            error={errors.amount}
+            onChange={(event) => {
+              setText(event.currentTarget.value);
+              changed();
+            }}
+          />
+        </fieldset>
+
+        <p className={classes.fee}>Комиссия рассчитывается при отправке.</p>
+
+        <Button
+          type="submit"
+          size="xl"
+          loading={send.isPending}
+          disabled={recipient.kind === 'rate-limited'}
+        >
+          {buttonLabel}
+        </Button>
+        <p className={classes.note}>
+          Если ответ задержится, перевод получит статус «В обработке», результат придёт
+          уведомлением.
+        </p>
+      </form>
+    </Stack>
+  );
+}

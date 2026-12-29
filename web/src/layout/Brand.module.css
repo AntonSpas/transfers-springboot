@@ -1,0 +1,25 @@
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background-color: var(--app-accent);
+  color: #04140c;
+  font-family: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+  font-weight: 700;
+}
+
+.name {
+  font-family: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--app-text);
+}

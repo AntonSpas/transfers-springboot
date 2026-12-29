@@ -1,0 +1,46 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 20px;
+  border: 1px solid var(--app-card-border);
+  border-radius: 20px;
+  background: var(--app-card-gradient);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.cardBad {
+  border-color: var(--app-error-border);
+  background: var(--app-error-bg);
+}
+
+.title,
+.titleBad {
+  margin: 0;
+  font-family: 'Space Grotesk Variable', sans-serif;
+  font-size: 1.375rem;
+}
+
+.titleBad {
+  color: var(--app-error-text);
+}
+
+.amount {
+  font-family: 'Space Grotesk Variable', sans-serif;
+  font-size: 2.125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.muted,
+.text {
+  margin: 0;
+  color: var(--app-text-secondary);
+}
+
+.text {
+  max-width: 34ch;
+  line-height: 1.45;
+}

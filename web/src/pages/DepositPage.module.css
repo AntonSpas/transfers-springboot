@@ -1,0 +1,107 @@
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.heading h1 {
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  color: var(--app-text);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+}
+
+.single {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--app-border);
+  border-radius: 14px;
+  background-color: var(--app-bg);
+}
+
+.balance {
+  color: var(--app-text-secondary);
+}
+
+.amountInput {
+  height: 60px;
+  border-radius: 14px;
+  font-family: 'Space Grotesk Variable', sans-serif;
+  font-size: 2.125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.quick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.banner {
+  padding: 12px 14px;
+  border: 1px solid var(--app-error-border);
+  border-radius: 12px;
+  background-color: var(--app-error-bg);
+  color: var(--app-error-text);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.banner p {
+  margin: 0 0 8px;
+}
+
+.skeleton {
+  height: 240px;
+  border-radius: 16px;
+  background-color: var(--app-surface);
+  border: 1px solid var(--app-border);
+}
+
+.success {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px;
+  border: 1px solid var(--app-card-border);
+  border-radius: 20px;
+  background: var(--app-card-gradient);
+}
+
+.successTitle {
+  font-family: 'Space Grotesk Variable', sans-serif;
+  font-size: 1.375rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.successText {
+  color: var(--app-text-secondary);
+}
+
+.quickButton {
+  height: 40px;
+  padding: 0 4px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}

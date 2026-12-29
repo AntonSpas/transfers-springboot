@@ -1,0 +1,18 @@
+.status {
+  min-height: 1.25rem;
+  margin-top: -12px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.muted {
+  color: var(--app-text-secondary);
+}
+
+.good {
+  color: var(--app-accent-text);
+}
+
+.bad {
+  color: var(--app-error-text);
+}

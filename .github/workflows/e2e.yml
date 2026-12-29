@@ -1,0 +1,52 @@
+# Сквозные тесты против настоящего стенда. Только вручную (Actions → E2E → Run workflow): подъём всех
+# сервисов долгий, поэтому в обычную сборку PR не входит. Кнопка появляется, когда файл есть в main.
+name: E2E
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Тесты регистрируют по нескольку пользователей за прогон
+      RATE_LIMIT_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      # Ключи JWT одноразовые: раннер удаляется после задачи. chmod нужен, чтобы закрытый ключ прочитал
+      # пользователь внутри контейнера (его uid не обязан совпадать с uid раннера).
+      - name: Ключи JWT
+        run: |
+          bash scripts/gen-keys.sh
+          chmod 644 keys/private.pem
+      # --wait: дальше идём, только когда healthcheck всех контейнеров прошёл
+      - name: Стенд
+        run: docker compose --profile apps up -d --build --wait --wait-timeout 600
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Зависимости и браузер
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Сквозные тесты
+        working-directory: web
+        run: npm run e2e
+      - name: Отчёт Playwright
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: web/playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Логи сервисов (только при падении)
+        if: failure()
+        run: docker compose --profile apps logs --no-color --tail 300

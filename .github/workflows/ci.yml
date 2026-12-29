@@ -43,6 +43,27 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # Веб-клиент: проверки без бэкенда. Сквозные тесты с настоящим стендом запускаются отдельно (e2e.yml).
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # ci ставит ровно то, что записано в package-lock.json, и падает, если он разошёлся с package.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
   # Дешёвая проверка: docker-compose.yml разбирается, переменные подставляются, профили apps, monitoring и load корректны,
   # конфигурация и правила Prometheus проходят promtool,
   # сценарии k6 разбираются (k6 inspect). Образы приложения не собираются, сервисы не запускаются.

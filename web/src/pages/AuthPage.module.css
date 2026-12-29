@@ -1,0 +1,48 @@
+.page {
+  display: flex;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 32px 24px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 100%;
+  max-width: 440px;
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+}
+
+.banner {
+  padding: 12px 14px;
+  border: 1px solid var(--app-error-border);
+  border-radius: 12px;
+  background-color: var(--app-error-bg);
+  color: var(--app-error-text);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.switch a {
+  color: var(--app-accent-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.switch a:hover {
+  text-decoration: underline;
+}

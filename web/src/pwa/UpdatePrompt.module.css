@@ -1,0 +1,18 @@
+/* Над нижней панелью телефона; на широком экране в правом нижнем углу. */
+.prompt {
+  position: fixed;
+  z-index: 200;
+  right: 16px;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  left: 16px;
+  max-width: 360px;
+  margin-left: auto;
+  background-color: var(--app-surface);
+}
+
+@media (min-width: 1024px) {
+  .prompt {
+    bottom: 24px;
+    right: 24px;
+  }
+}

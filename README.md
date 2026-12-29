@@ -2,14 +2,14 @@
 
 [![CI](https://github.com/AntonSpas/transfers-springboot/actions/workflows/ci.yml/badge.svg)](https://github.com/AntonSpas/transfers-springboot/actions/workflows/ci.yml)
 
-Мини-платёжное ядро на Spring Boot: счета, идемпотентные переводы между ними и уведомления о результате.
+Мини-платёжное ядро на Spring Boot: счета, идемпотентные переводы между ними и уведомления о результате, плюс [веб-клиент](#веб-клиент) на React.
 Учебный проект для отработки микросервисной архитектуры, согласованности данных и тестирования на реальных зависимостях.
 
-Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Apache Kafka · Testcontainers · Docker Compose
+Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Apache Kafka · Testcontainers · Docker Compose · React · TypeScript · Playwright
 
 Отдельно лежит [payment-assistant](#payment-assistant): помощник поддержки на Spring Boot 4.2, Spring AI 2.1, MCP и Ollama, который отвечает на вопрос «что случилось с переводом» и ничего не меняет.
 
-Репозиторий: https://github.com/AntonSpas/transfers-springboot · [Попробовать за 5 минут](#попробовать-за-5-минут) · [Попробовать в Swagger UI](#попробовать-в-swagger-ui)
+Репозиторий: https://github.com/AntonSpas/transfers-springboot · [Попробовать за 5 минут](#попробовать-за-5-минут) · [Веб-клиент](#веб-клиент) · [Попробовать в Swagger UI](#попробовать-в-swagger-ui)
 
 Мониторинг и замеры: [дашборд Grafana](#мониторинг) (http://localhost:3000 после запуска с профилем `monitoring`), [результаты нагрузочного теста](docs/load-testing.md).
 
@@ -193,6 +193,61 @@ docker compose run --rm k6 run demo-seed.js
 
 - **Комиссия:** задайте `TRANSFER_FEE_PERCENT=1` в `.env`, выполните `docker compose --profile apps up -d account-service` и запустите скрипт снова.
 - **Перевод в `PENDING`:** `docker compose run --rm k6 run -e PENDING=true demo-seed.js`. Скрипт попросит остановить account-service из второго терминала и скажет, когда запустить его обратно.
+
+## Веб-клиент
+
+Веб-приложение в `web/` (React, TypeScript, Vite, Mantine, PWA): регистрация и вход, счета и пополнение, перевод по почте получателя, история и возврат, уведомления. Мобильный экран и десктоп, светлая и тёмная темы. Работает с локальным бэкендом: запросы идут через прокси Vite, поэтому CORS не нужен.
+
+Нужны Node 26 (минимум 22.22) и запущенные сервисы (шаги 0 и 3b из «Быстрого старта»).
+
+```bash
+cd web
+npm ci
+npm run dev          # http://localhost:5173
+```
+
+Зарегистрируйте двух пользователей (второго в окне инкогнито), откройте обоим рублёвый счёт, пополните один и переведите деньги по почте второго.
+
+### Проверки
+
+```bash
+npm run lint && npm run typecheck && npm test && npm run build     # бэкенд не нужен
+npm run preview                                                    # собранное приложение, http://localhost:4173
+```
+
+Сквозные тесты Playwright идут против настоящего стенда, поэтому лимиты частоты на время прогона отключаются (команда из корня репозитория):
+
+```bash
+RATE_LIMIT_ENABLED=false docker compose --profile apps up -d --build
+cd web
+npx playwright install chromium    # один раз
+npm run e2e                        # сам соберёт приложение и поднимет его на порту 4175
+npx playwright show-report         # шаги и снимки экрана
+```
+
+Тесты проходят перевод и возврат между двумя пользователями и страницы на ширинах 390–2560 в обеих темах. Каждый прогон создаёт новых пользователей `e2e-…@example.test`. В CI на каждый pull request идут lint, typecheck, тесты и сборка клиента; сквозные тесты запускаются вручную (Actions → E2E).
+
+### Открыть на телефоне
+
+Телефон и компьютер в одной Wi-Fi сети. Service worker и установка на экран работают только по HTTPS, сертификат делает [mkcert](https://github.com/FiloSottile/mkcert). Команды из Git Bash, `192.168.1.5` замените на IP компьютера (`ipconfig`):
+
+```bash
+# mkcert: winget install FiloSottile.mkcert, затем новый терминал
+cd web
+mkcert -install
+mkdir -p certs
+mkcert -cert-file certs/lan.pem -key-file certs/lan-key.pem 192.168.1.5 localhost 127.0.0.1
+printf 'DEV_HTTPS_CERT=certs/lan.pem\nDEV_HTTPS_KEY=certs/lan-key.pem\n' > .env.local   # перезапишет файл
+npm run build && npm run preview
+```
+
+В выводе должны быть `https://` и строка `Network`. Брандмауэру Windows разрешите Node в частной сети.
+
+1. `mkcert -CAROOT` покажет папку с `rootCA.pem`. Передайте на телефон только этот файл; `rootCA-key.pem` никому не отдавайте.
+2. iPhone: установите профиль в Настройках, затем включите доверие: Основные → Об этом устройстве → Доверие сертификатам.
+3. Откройте `https://192.168.1.5:4173` в Safari, затем «Поделиться» → «На экран „Домой“».
+
+Приложение на телефоне хранит только интерфейс: без запущенных `preview` и сервисов оно покажет «Нет связи с сервером». После проверки удалите `.env.local`, чтобы сервер не был открыт в сеть. Если IP компьютера изменится, нужен новый сертификат и повторная установка. Проверено на iPhone, на Android не проверялось.
 
 ## Попробовать в Swagger UI
 
@@ -655,6 +710,7 @@ docker compose run --rm k6 run -o experimental-prometheus-rw transfers.js
 - [x] Комиссии и возврат перевода (решения 100–107): комиссия отправителя сверху, возврат целиком в ledger и в transfer-service (`REVERSED`), событие и уведомление, проверка сверки `reversal`, счётчики и панели; `mvn verify` зелёный, замер записи без цены за пределами шума (`docs/load-testing.md`, решение 106)
 - [x] payment-assistant (решения 108–115): диагностика в трёх сервисах, MCP-сервер, разбор моделью с проверкой ответа, 19 случаев evals, промпты v1 и v2 (по умолчанию v2); `mvn verify` обеих сборок зелёный; результаты прогонов и пределы в `payment-assistant/README.md`; ручная проверка MCP в Copilot agent mode пройдена
 - [x] Стадия 1 «до локального фронта» (решения 116–124): refresh-токены, ограничение частоты на Redis, уведомление отправителю, `GET /notifications`, `GET /transfers`, `GET /accounts/lookup`, контрактные тесты событий, окно нагрузки (цифры в `docs/load-testing.md`)
+- [x] Стадия 2 «локальный фронт» (решения 125–133): [веб-клиент](#веб-клиент), PWA, сквозные тесты Playwright, проверки клиента в CI
 
 Возможные дальнейшие улучшения:
 
@@ -669,7 +725,7 @@ docker compose run --rm k6 run -o experimental-prometheus-rw transfers.js
 Работа ведётся по стадиям, подробная карта в [`AI_CONTEXT.md`, раздел 9](AI_CONTEXT.md#9-дорожная-карта).
 
 1. **До локального фронта:** сделано (refresh-токены, ограничение частоты, список переводов, уведомления, поиск получателя).
-2. **Локальный фронт:** веб-приложение на React и TypeScript (PWA), работает с локальным бэкендом.
+2. **Локальный фронт:** сделано (веб-приложение на React и TypeScript, PWA, работает с локальным бэкендом).
 3. **Подготовка к размещению и размещение:** обратный прокси, секреты, резервные копии, затем показ наружу. Возможно, хватит показа с компьютера автора.
 4. **После размещения:** сквозная трассировка и опциональные задачи.
 

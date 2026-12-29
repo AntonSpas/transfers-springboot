@@ -1,6 +1,6 @@
 # AGENTS.md — правила для ИИ-агентов
 
-Проект `transfers-springboot`: переводы между счетами, три сервиса на Spring Boot и отдельный помощник `payment-assistant` (только чтение). Подробный контекст — в [`AI_CONTEXT.md`](AI_CONTEXT.md), причины решений — в [`docs/decisions.md`](docs/decisions.md).
+Проект `transfers-springboot`: переводы между счетами, три сервиса на Spring Boot, веб-клиент `web/` и отдельный помощник `payment-assistant` (только чтение). Подробный контекст — в [`AI_CONTEXT.md`](AI_CONTEXT.md), причины решений — в [`docs/decisions.md`](docs/decisions.md).
 
 ## Правила работы
 
@@ -39,6 +39,16 @@
 - Интеграционные тесты на Testcontainers с реальными зависимостями (Postgres, Kafka), один общий контекст на модуль; базовые классы: `IntegrationTestBase`, `KafkaIntegrationTestBase`. Быстрые unit-тесты там, где контекст не нужен.
 - Ожидание асинхронных эффектов через Awaitility, а не `sleep`.
 
+## Веб-клиент (`web/`)
+
+- TypeScript strict; не использовать `any`, `@ts-ignore`, `eval`, `dangerouslySetInnerHTML`. Версии пакетов точные; новый пакет только с согласия автора.
+- Деньги хранятся строками, арифметики над `number` нет, вывод через `Intl.NumberFormat('ru-RU')`.
+- Access-токен только в памяти. Токены и пароли не выводить в консоль и логи; в тестах вымышленные адреса и пароли.
+- Тексты интерфейса русские; ошибки API различаются по `code`, текст сервера и технические детали не показываются.
+- Service worker не кэширует запросы к API.
+- Изменились DTO бэкенда: обновить `web/openapi/*.json` и `npm run api:generate`; `src/api/generated/` руками не править.
+- Тесты пишутся вместе с изменением: Vitest рядом с кодом, сквозные в `web/e2e/` (`*.e2e.ts`).
+
 ## Записи в `docs/decisions.md`
 
 Нумерация сквозная, запись дописывается в конец. Запись компактная, **не длиннее 700 символов**, три части:
@@ -60,6 +70,7 @@ Maven multi-module, groupId `io.moneyflow`:
 | `transfer-service` | публичное API переводов, идемпотентность, outbox, публикация в Kafka | `transfer_db` |
 | `notification-service` | потребитель событий, уведомления, dispatcher | `notification_db` |
 | `payment-assistant` | диагностика переводов только на чтение (Ollama, MCP); не входит в `<modules>`, свой `pom.xml` на Boot 4.2 | — |
+| `web` | веб-клиент: React, TypeScript, Vite, PWA; не модуль Maven | — |
 
 Каталоги: `docs/` (решения, замеры), `docker/` (init Postgres, Prometheus, Grafana), `load/` (сценарии k6), `scripts/`, `.github/workflows/ci.yml`. Миграции: `<модуль>/src/main/resources/db/migration`.
 
@@ -78,6 +89,17 @@ mvn -f payment-assistant/pom.xml verify               # ассистент (от
 mvn -f payment-assistant/pom.xml spring-boot:run      # порт 8084, нужны ядро и Ollama
 mvn -f payment-assistant/pom.xml test -Peval          # evals моделью, долго; не часть verify
 bash scripts/load-window.sh --clean                   # окно нагрузочной проверки (Git Bash, удаляет данные Compose; запускает только автор)
+```
+
+Веб-клиент (в каталоге `web/`):
+
+```bash
+npm ci
+npm run dev                                           # http://localhost:5173, нужны сервисы
+npm run lint && npm run typecheck && npm test && npm run build   # перед сдачей задачи
+npm run format                                        # Prettier
+npm run e2e                                           # нужен стенд с RATE_LIMIT_ENABLED=false
+npm run api:generate                                  # типы из web/openapi/
 ```
 
 Ключи JWT: `scripts/gen-keys.sh` создаёт `keys/` (в `.gitignore`), пути задаются `JWT_PRIVATE_KEY_PATH` и `JWT_PUBLIC_KEY_PATH`. Остальные переменные и порты — в `AI_CONTEXT.md`, раздел 7, и в `.env.example`.

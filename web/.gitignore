@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+.env
+.env.local
+.env.*.local
+# сертификат и ключ для HTTPS в локальной сети (mkcert): у каждого свои, в репозиторий не попадают
+certs/
+*.pem
+# отчёты и трассы Playwright (в трассах есть токены тестовых пользователей)
+test-results/
+playwright-report/
