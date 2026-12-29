@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { mainBalance, openRubAccount, openSection, registerUser, transferRow } from './user';
+import {
+  deposit,
+  mainBalance,
+  openRubAccount,
+  openSection,
+  registerUser,
+  sendTransfer,
+  transferRow,
+} from './user';
 
 /**
  * Основной сценарий: два пользователя, перевод по почте, что видит каждый, уведомления и возврат.
@@ -17,11 +25,7 @@ test('перевод по почте и возврат видны обоим п�
     const user = await registerUser(browser, 'sender');
     const { page } = user;
     await openRubAccount(page);
-    await page.goto('/deposit');
-    await page.getByLabel('Сумма, ₽').fill('1000');
-    await page.getByRole('button', { name: /^Пополнить на/ }).click();
-    await expect(page.getByText(/Счёт пополнен на 1\s000,00/)).toBeVisible();
-    await page.getByRole('button', { name: 'Готово' }).click();
+    await deposit(page, '1000');
     await expect(mainBalance(page, '1 000,00 ₽')).toBeVisible();
     return user;
   });
@@ -32,13 +36,7 @@ test('перевод по почте и возврат видны обоим п�
   });
 
   await test.step('перевод по почте получателя', async () => {
-    const { page } = sender;
-    await openSection(page, 'Перевод');
-    await page.getByLabel('Почта получателя').fill(recipient.email);
-    await expect(page.getByText('Счёт найден')).toBeVisible();
-    await page.getByLabel('Сумма, ₽').fill('100');
-    await page.getByRole('button', { name: /^Отправить/ }).click();
-    await expect(page.getByRole('heading', { name: 'Перевод выполнен' })).toBeVisible();
+    await sendTransfer(sender.page, recipient.email, '100');
   });
 
   await test.step('отправитель видит исходящий перевод', async () => {

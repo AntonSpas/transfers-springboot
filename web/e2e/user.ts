@@ -50,3 +50,22 @@ export function mainBalance(page: Page, money: string) {
 export function transferRow(page: Page, title: RegExp) {
   return page.getByRole('main').locator('tbody tr, li').filter({ hasText: title });
 }
+
+/** Пополнить единственный рублёвый счёт и вернуться на главную. */
+export async function deposit(page: Page, amount: string) {
+  await page.goto('/deposit');
+  await page.getByLabel('Сумма, ₽').fill(amount);
+  await page.getByRole('button', { name: /^Пополнить на/ }).click();
+  await expect(page.getByText(/^Счёт пополнен на/)).toBeVisible();
+  await page.getByRole('button', { name: 'Готово' }).click();
+}
+
+/** Перевод по почте получателя до экрана «Перевод выполнен». */
+export async function sendTransfer(page: Page, email: string, amount: string) {
+  await openSection(page, 'Перевод');
+  await page.getByLabel('Почта получателя').fill(email);
+  await expect(page.getByText('Счёт найден')).toBeVisible();
+  await page.getByLabel('Сумма, ₽').fill(amount);
+  await page.getByRole('button', { name: /^Отправить/ }).click();
+  await expect(page.getByRole('heading', { name: 'Перевод выполнен' })).toBeVisible();
+}
