@@ -35,6 +35,13 @@ public class User {
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
 
+    /** {@code null} у пользователей, зарегистрированных до появления имени. */
+    @Column(name = "first_name", length = 50)
+    private String firstName;
+
+    @Column(name = "last_name", length = 50)
+    private String lastName;
+
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(nullable = false, columnDefinition = "text[]")
     private List<String> roles = new ArrayList<>(List.of("USER"));
@@ -56,6 +63,12 @@ public class User {
         this.passwordHash = passwordHash;
     }
 
+    public User(String email, String passwordHash, String firstName, String lastName) {
+        this(email, passwordHash);
+        this.firstName = firstName;
+        this.lastName = lastName;
+    }
+
     public UUID getId() {
         return id;
     }
@@ -66,6 +79,14 @@ public class User {
 
     public String getPasswordHash() {
         return passwordHash;
+    }
+
+    public String getFirstName() {
+        return firstName;
+    }
+
+    public String getLastName() {
+        return lastName;
     }
 
     public List<String> getRoles() {

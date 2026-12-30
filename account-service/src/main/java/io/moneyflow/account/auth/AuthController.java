@@ -1,16 +1,22 @@
 package io.moneyflow.account.auth;
 
 import io.moneyflow.account.common.ApiError;
+import io.moneyflow.account.config.OpenApiConfig;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/auth")
-@Tag(name = "Авторизация", description = "Регистрация, вход, обновление и выход; access-токен не нужен")
+@Tag(name = "Авторизация", description = "Регистрация, вход, обновление и выход (access-токен не нужен) и профиль")
 public class AuthController {
 
     private final AuthService authService;
@@ -34,7 +40,8 @@ public class AuthController {
     /** Регистрация и вход одним шагом: access-токен в теле, refresh-токен в cookie. */
     @Operation(summary = "Зарегистрироваться и получить access-токен")
     @ApiResponse(responseCode = "201", description = "Пользователь создан; refresh-токен выдан в HttpOnly cookie")
-    @ApiResponse(responseCode = "400", description = "VALIDATION_FAILED или INVALID_PASSWORD",
+    @ApiResponse(responseCode = "400", description = "VALIDATION_FAILED, INVALID_PASSWORD или INVALID_NAME "
+            + "(имя и фамилия разными алфавитами)",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "409", description = "EMAIL_ALREADY_REGISTERED",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
@@ -45,9 +52,20 @@ public class AuthController {
                                                  HttpServletRequest httpRequest,
                                                  HttpServletResponse response) {
         rateLimits.register(httpRequest);
-        AuthSession session = authService.register(request.email(), request.password());
+        AuthSession session = authService.register(request.email(), request.password(),
+                request.firstName(), request.lastName());
         cookies.set(response, session.refreshToken());
         return ResponseEntity.status(HttpStatus.CREATED).body(session.response());
+    }
+
+    @Operation(summary = "Профиль текущего пользователя: почта, имя и фамилия")
+    @SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
+    @ApiResponse(responseCode = "200", description = "Профиль")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: нет токена, он неверен или истёк",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @GetMapping("/me")
+    public ResponseEntity<MeResponse> me(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(authService.me(CurrentUser.id(jwt)));
     }
 
     @Operation(summary = "Войти и получить access-токен")

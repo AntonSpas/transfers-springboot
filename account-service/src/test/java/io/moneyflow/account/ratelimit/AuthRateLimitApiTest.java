@@ -73,7 +73,8 @@ class AuthRateLimitApiTest extends IntegrationTestBase {
 
     private ResultActions credentials(MockMvc mvc, String path, String address, String email) throws Exception {
         return mvc.perform(post(path).with(from(address)).contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", PASSWORD))));
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", PASSWORD,
+                        "firstName", "Анна", "lastName", "Петрова"))));
     }
 
     private static String email() {

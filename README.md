@@ -260,7 +260,7 @@ npm run build && npm run preview
 
 Сценарий (кнопка **Try it out** у каждого метода):
 
-1. В account-service вызовите `POST /auth/register` дважды: для отправителя и получателя. Сохраните оба `accessToken`.
+1. В account-service вызовите `POST /auth/register` дважды: для отправителя и получателя (с именем и фамилией). Сохраните оба `accessToken`.
 2. Нажмите **Authorize**, вставьте токен получателя (без слова `Bearer`), создайте счёт `POST /accounts` с `{"currency": "RUB"}` и скопируйте его `id`.
 3. В том же окне выйдите (**Logout**), авторизуйтесь токеном отправителя, создайте второй счёт и пополните его: `POST /accounts/{id}/deposits`, в `Idempotency-Key` любая новая строка.
 4. В transfer-service нажмите **Authorize** с токеном отправителя и выполните `POST /transfers` с новым `Idempotency-Key`: ответ 201 и `COMPLETED`.
@@ -276,7 +276,8 @@ npm run build && npm run preview
 
 | Метод и путь | Назначение |
 |---|---|
-| `POST /auth/register` `{email, password}` | регистрация, сразу возвращает токен; 201 |
+| `POST /auth/register` `{email, password, firstName, lastName}` | регистрация, сразу возвращает токен; 201. Имя и фамилия: 2–50 символов, русские или латинские буквы (оба поля на одном алфавите); дефис, апостроф, пробел только между буквами |
+| `GET /auth/me` | свой профиль `{userId, email, firstName, lastName}` (нужен access-токен) |
 | `POST /auth/login` `{email, password}` | вход; 200 |
 | `POST /auth/refresh` (без тела, cookie `refresh_token`) | новая пара токенов с ротацией; 200 |
 | `POST /auth/logout` | выход: отзыв цепочки refresh-токенов; всегда 204 |
@@ -297,7 +298,7 @@ npm run build && npm run preview
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8081/auth/register -H 'Content-Type: application/json' \
-  -d '{"email":"a@example.com","password":"password123"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+  -d '{"email":"a@example.com","password":"password123","firstName":"Anna","lastName":"Petrova"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
 curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"currency":"RUB"}'
 ```
 
@@ -416,7 +417,7 @@ docker compose exec postgres psql -U postgres -d transfer_db \
 
 ```bash
 reg() { curl -s -X POST localhost:8081/auth/register -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$1\",\"password\":\"password123\"}" | sed -E 's/.*"accessToken":"([^"]+)".*/\1/'; }
+  -d "{\"email\":\"$1\",\"password\":\"password123\",\"firstName\":\"Anna\",\"lastName\":\"Petrova\"}" | sed -E 's/.*"accessToken":"([^"]+)".*/\1/'; }
 id()  { sed -E 's/.*"id":"([^"]+)".*/\1/'; }
 A=$(reg a$RANDOM@example.com); B=$(reg b$RANDOM@example.com)
 acc() { curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d '{"currency":"RUB"}' | id; }

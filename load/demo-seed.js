@@ -50,7 +50,7 @@ function healthy(baseUrl) {
 
 function createUser(run, name) {
   const email = `demo-${run}-${name}@example.com`;
-  const auth = call('POST', `${ACCOUNT}/auth/register`, { email, password: PASSWORD }, 201, `регистрация ${name}`);
+  const auth = call('POST', `${ACCOUNT}/auth/register`, { email, password: PASSWORD, firstName: 'Demo', lastName: 'User' }, 201, `регистрация ${name}`);
   const account = call('POST', `${ACCOUNT}/accounts`, { currency: CURRENCY }, 201, `счёт ${name}`, auth.accessToken);
   return { email, token: auth.accessToken, accountId: account.id };
 }

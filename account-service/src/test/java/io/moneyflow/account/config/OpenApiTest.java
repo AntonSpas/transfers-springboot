@@ -35,7 +35,7 @@ class OpenApiTest extends IntegrationTestBase {
 
         assertThat(docs.path("info").path("title").asText()).isEqualTo("account-service API");
         assertThat(names(docs.path("paths"))).containsExactlyInAnyOrder(
-                "/auth/register", "/auth/login", "/auth/refresh", "/auth/logout", "/accounts", "/accounts/lookup", "/accounts/{id}", "/accounts/{id}/balance",
+                "/auth/register", "/auth/login", "/auth/refresh", "/auth/logout", "/auth/me", "/accounts", "/accounts/lookup", "/accounts/{id}", "/accounts/{id}/balance",
                 "/accounts/{id}/deposits", "/accounts/{accountId}/transactions");
     }
 
@@ -52,6 +52,7 @@ class OpenApiTest extends IntegrationTestBase {
         assertThat(operation(docs, "/auth/register", "post").has("security")).isFalse();
         assertThat(operation(docs, "/auth/refresh", "post").has("security")).isFalse();
         assertThat(operation(docs, "/auth/logout", "post").has("security")).isFalse();
+        assertThat(operation(docs, "/auth/me", "get").path("security").path(0).has("bearerAuth")).isTrue();
         assertThat(docs.has("security")).isFalse();
     }
 
