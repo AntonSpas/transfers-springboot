@@ -108,6 +108,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Профиль текущего пользователя: почта, имя и фамилия */
+        get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{id}": {
         parameters: {
             query?: never;
@@ -193,6 +210,8 @@ export interface components {
             /** Format: email */
             email: string;
             password: string;
+            firstName: string;
+            lastName: string;
         };
         ApiError: {
             /** Format: date-time */
@@ -249,6 +268,13 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        MeResponse: {
+            /** Format: uuid */
+            userId: string;
+            email: string;
+            firstName?: string | null;
+            lastName?: string | null;
+        };
         BalanceResponse: {
             /** Format: uuid */
             accountId: string;
@@ -302,7 +328,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuthResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED или INVALID_PASSWORD */
+            /** @description VALIDATION_FAILED, INVALID_PASSWORD или INVALID_NAME (имя и фамилия разными алфавитами) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -610,6 +636,35 @@ export interface operations {
             };
             /** @description RESOURCE_BUSY или CONCURRENT_MODIFICATION: повторите с тем же ключом */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Профиль */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED: нет токена, он неверен или истёк */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

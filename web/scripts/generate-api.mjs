@@ -30,6 +30,7 @@ const NULLABLE_FIELDS = {
   TransactionResponse: ['transferId'],
   ApiError: ['violations'],
   FieldViolation: [],
+  MeResponse: ['firstName', 'lastName'],
 };
 
 const PROPERTY_PATH = /^#\/components\/schemas\/([^/]+)\/([^/]+)$/;

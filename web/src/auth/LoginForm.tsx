@@ -16,8 +16,8 @@ export function LoginForm() {
 
   const login = useMutation({
     mutationFn: requestLogin,
-    onSuccess: (accessToken, variables) => {
-      signIn(accessToken, variables.email);
+    onSuccess: (accessToken) => {
+      signIn(accessToken);
     },
     onError: (error) => {
       setFailure(describeLoginFailure(error));

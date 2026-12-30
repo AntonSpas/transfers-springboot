@@ -45,6 +45,13 @@ describe('заголовки', () => {
     ]);
   });
 
+  it('/auth/me это обычный защищённый запрос: токен отправляется', async () => {
+    const { tokenStore, apiFetch, requests } = setup(() => jsonText('{}'));
+    tokenStore.set(SECRET_TOKEN);
+    await apiFetch(get('/auth/me'));
+    expect(requests[0]?.headers.get('Authorization')).toBe(`Bearer ${SECRET_TOKEN}`);
+  });
+
   it('новый токен используется со следующего запроса, после очистки токена нет', async () => {
     const { tokenStore, apiFetch, requests } = setup(() => jsonText('{}'));
     tokenStore.set('first');

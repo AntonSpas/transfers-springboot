@@ -14,6 +14,22 @@ const authBody = JSON.stringify({
   expiresIn: 900,
 });
 
+const profile = (firstName: string | null = 'Анна', lastName: string | null = 'Петрова') =>
+  jsonText(JSON.stringify({ userId: 'u1', email: EMAIL, firstName, lastName }));
+
+async function fillNames(
+  user: ReturnType<typeof userEvent.setup>,
+  firstName: string,
+  lastName: string,
+) {
+  if (firstName) {
+    await user.type(screen.getByLabelText('Имя'), firstName);
+  }
+  if (lastName) {
+    await user.type(screen.getByLabelText('Фамилия'), lastName);
+  }
+}
+
 function backend(overrides: Record<string, () => Response> = {}) {
   return createMockFetch((r) => {
     const key = `${r.method} ${new URL(r.url).pathname}`;
@@ -23,6 +39,9 @@ function backend(overrides: Record<string, () => Response> = {}) {
     }
     if (key === 'POST /auth/logout') {
       return new Response(null, { status: 204 });
+    }
+    if (key === 'GET /auth/me') {
+      return profile();
     }
     return jsonText('[]');
   });
@@ -148,21 +167,67 @@ describe('вход', () => {
 });
 
 describe('регистрация', () => {
-  it('успех: POST /auth/register, человек сразу внутри', async () => {
+  it('успех: POST /auth/register с приведённым именем, человек сразу внутри', async () => {
     const user = userEvent.setup();
     const mock = backend({ 'POST /auth/register': () => jsonText(authBody, 201) });
     renderApp('/register', { authenticated: false, fetchImpl: mock.fetchImpl });
+    await fillNames(user, '  Jean-Luc ', 'O’Neil');
     await fill(user, EMAIL, PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Главная' })).toBeInTheDocument();
     const call = mock.requests.find((r) => r.url.endsWith('/auth/register'));
-    expect(JSON.parse(call?.body ?? '{}')).toEqual({ email: EMAIL, password: PASSWORD });
+    expect(JSON.parse(call?.body ?? '{}')).toEqual({
+      email: EMAIL,
+      password: PASSWORD,
+      firstName: 'Jean-Luc',
+      lastName: "O'Neil",
+    });
+  });
+
+  it('пустые имя и фамилия: ошибки под полями, запрос не уходит', async () => {
+    const user = userEvent.setup();
+    const mock = backend();
+    renderApp('/register', { authenticated: false, fetchImpl: mock.fetchImpl });
+    await fill(user, EMAIL, PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }));
+    expect(screen.getByText('Введите имя')).toBeInTheDocument();
+    expect(screen.getByText('Введите фамилию')).toBeInTheDocument();
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  it.each([
+    ['A', 'Petrova', 'От 2 до 50 символов'],
+    ['Anna1', 'Petrova', /Только русские или только латинские/],
+    ['Анна', 'Petrova', 'Имя и фамилия должны быть на одном языке'],
+  ])('имя «%s %s» не проходит', async (firstName, lastName, message) => {
+    const user = userEvent.setup();
+    const mock = backend();
+    renderApp('/register', { authenticated: false, fetchImpl: mock.fetchImpl });
+    await fillNames(user, firstName, lastName);
+    await fill(user, EMAIL, PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }));
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  it('INVALID_NAME от сервера: сообщение под фамилией', async () => {
+    const user = userEvent.setup();
+    const mock = backend({
+      'POST /auth/register': () => apiErrorResponse(400, 'INVALID_NAME'),
+    });
+    renderApp('/register', { authenticated: false, fetchImpl: mock.fetchImpl });
+    await fillNames(user, 'Анна', 'Петрова');
+    await fill(user, EMAIL, PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }));
+    expect(await screen.findByText('Имя и фамилия должны быть на одном языке')).toBeInTheDocument();
+    expect(screen.getByLabelText('Фамилия')).toBeInvalid();
   });
 
   it('короткий пароль: ошибка под полем, запрос не уходит', async () => {
     const user = userEvent.setup();
     const mock = backend();
     renderApp('/register', { authenticated: false, fetchImpl: mock.fetchImpl });
+    await fillNames(user, 'Анна', 'Петрова');
     await fill(user, EMAIL, '1234567');
     await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }));
     expect(screen.getByText('Не короче 8 символов')).toBeInTheDocument();
@@ -175,6 +240,7 @@ describe('регистрация', () => {
       'POST /auth/register': () => apiErrorResponse(409, 'EMAIL_ALREADY_REGISTERED'),
     });
     renderApp('/register', { authenticated: false, fetchImpl: mock.fetchImpl });
+    await fillNames(user, 'Анна', 'Петрова');
     await fill(user, EMAIL, PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }));
     expect(
@@ -189,6 +255,7 @@ describe('регистрация', () => {
       'POST /auth/register': () => apiErrorResponse(400, 'INVALID_PASSWORD'),
     });
     renderApp('/register', { authenticated: false, fetchImpl: mock.fetchImpl });
+    await fillNames(user, 'Анна', 'Петрова');
     await fill(user, EMAIL, PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }));
     expect(await screen.findByText(/Пароль не подходит/)).toBeInTheDocument();
@@ -203,6 +270,7 @@ describe('регистрация', () => {
         }),
     });
     renderApp('/register', { authenticated: false, fetchImpl: mock.fetchImpl });
+    await fillNames(user, 'Анна', 'Петрова');
     await fill(user, EMAIL, PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }));
     expect(await screen.findByText('Проверьте адрес почты')).toBeInTheDocument();
@@ -216,6 +284,7 @@ describe('регистрация', () => {
         apiErrorResponse(429, 'RATE_LIMITED', { headers: { 'Retry-After': '30' } }),
     });
     renderApp('/register', { authenticated: false, fetchImpl: mock.fetchImpl });
+    await fillNames(user, 'Анна', 'Петрова');
     await fill(user, EMAIL, PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -228,10 +297,7 @@ describe('выход и защита маршрутов', () => {
   it('«Выйти» в профиле: POST /auth/logout, экран входа, кэш пуст; после нового входа не возвращает на профиль', async () => {
     const user = userEvent.setup();
     const mock = backend({ 'POST /auth/login': () => jsonText(authBody) });
-    const { queryClient } = renderApp('/profile', {
-      email: EMAIL,
-      fetchImpl: mock.fetchImpl,
-    });
+    const { queryClient } = renderApp('/profile', { fetchImpl: mock.fetchImpl });
     await screen.findByText(EMAIL);
     expect(queryClient.getQueryData(['accounts'])).toBeDefined();
 
@@ -275,7 +341,7 @@ describe('выход и защита маршрутов', () => {
 });
 
 describe('профиль', () => {
-  it('показывает почту, число счетов, тему и выход, как в макете', async () => {
+  it('показывает имя, почту, число счетов, тему и выход', async () => {
     const mock = backend({
       'GET /accounts': () =>
         jsonText(
@@ -290,8 +356,9 @@ describe('профиль', () => {
           ),
         ),
     });
-    renderApp('/profile', { email: EMAIL, fetchImpl: mock.fetchImpl });
+    renderApp('/profile', { fetchImpl: mock.fetchImpl });
     expect(screen.getByRole('heading', { level: 1, name: 'Профиль' })).toBeInTheDocument();
+    expect(await screen.findByText('Анна Петрова')).toBeInTheDocument();
     expect(screen.getByText(EMAIL)).toBeInTheDocument();
     expect(await screen.findByText('3 счёта')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Тёмная' })).toBeInTheDocument();
@@ -300,17 +367,35 @@ describe('профиль', () => {
     expect(screen.getByRole('link', { name: 'Назад' })).toHaveAttribute('href', '/more');
   });
 
-  it('после перезагрузки (почты нет) показывает «Пользователь», без выдуманной почты', async () => {
-    renderApp('/profile');
+  it('пользователь без имени (заведён раньше): показывает почту', async () => {
+    const mock = backend({ 'GET /auth/me': () => profile(null, null) });
+    renderApp('/profile', { fetchImpl: mock.fetchImpl });
+    expect(await screen.findByText(EMAIL)).toBeInTheDocument();
+    expect(screen.queryByText('Анна Петрова')).not.toBeInTheDocument();
+  });
+
+  it('профиль не загрузился: «Пользователь», экран работает', async () => {
+    const mock = backend({ 'GET /auth/me': () => apiErrorResponse(500, 'INTERNAL_ERROR') });
+    renderApp('/profile', { fetchImpl: mock.fetchImpl });
     expect(screen.getByText('Пользователь')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText('0 счетов')).toBeInTheDocument();
     });
+    expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument();
   });
 
-  it('карточка в боковом меню показывает почту, когда она известна', () => {
-    renderApp('/', { width: 1280, email: EMAIL });
+  it('карточка в боковом меню показывает имя и почту', async () => {
+    const mock = backend();
+    renderApp('/', { width: 1280, fetchImpl: mock.fetchImpl });
     const side = screen.getByRole('complementary');
+    expect(await within(side).findByText('Анна Петрова')).toBeInTheDocument();
     expect(within(side).getByText(EMAIL)).toBeInTheDocument();
+  });
+
+  it('главная на телефоне здоровается по имени', async () => {
+    const mock = backend();
+    renderApp('/', { fetchImpl: mock.fetchImpl });
+    expect(await screen.findByText(/, Анна$/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Профиль' })).toHaveTextContent('А');
   });
 });
