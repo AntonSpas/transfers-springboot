@@ -192,3 +192,30 @@ describe('перевод: форма', () => {
     expect(screen.queryByText('На счёте недостаточно денег')).not.toBeInTheDocument();
   });
 });
+
+describe('перевод: имя получателя', () => {
+  it('найденный получатель показывается по имени, которое вернул поиск', async () => {
+    const user = userEvent.setup();
+    const mock = backend(() =>
+      jsonText('{"accountId":"other","currency":"RUB","recipientName":"Анна П."}'),
+    );
+    renderApp('/transfer', { fetchImpl: mock.fetchImpl });
+    await user.type(await emailField(), 'anna@example.com');
+    await waitFor(() => {
+      expect(status()).toHaveTextContent('Счёт найден · Анна П. · рубли');
+    }, wait);
+  });
+
+  it('имени нет (null): только «Счёт найден» и валюта', async () => {
+    const user = userEvent.setup();
+    const mock = backend(() =>
+      jsonText('{"accountId":"other","currency":"RUB","recipientName":null}'),
+    );
+    renderApp('/transfer', { fetchImpl: mock.fetchImpl });
+    await user.type(await emailField(), 'anna@example.com');
+    await waitFor(() => {
+      expect(status()).toHaveTextContent('Счёт найден · рубли');
+    }, wait);
+    expect(status()).not.toHaveTextContent('null');
+  });
+});

@@ -12,7 +12,7 @@ const DEFAULT_COOLDOWN_SECONDS = 60;
 export type RecipientState =
   | { kind: 'idle' }
   | { kind: 'searching' }
-  | { kind: 'found'; accountId: string }
+  | { kind: 'found'; accountId: string; name: string | undefined }
   | { kind: 'not-found' }
   | { kind: 'rate-limited'; secondsLeft: number }
   | { kind: 'error'; error: unknown; retry: () => void };
@@ -88,7 +88,8 @@ export function useRecipientLookup(email: string, currency: string | undefined):
     return { kind: 'idle' };
   }
   if (lookup.data !== undefined) {
-    return { kind: 'found', accountId: lookup.data.accountId };
+    const { accountId, recipientName } = lookup.data;
+    return { kind: 'found', accountId, name: recipientName ?? undefined };
   }
   if (lookup.isFetching || lookup.isPending) {
     return { kind: 'searching' };

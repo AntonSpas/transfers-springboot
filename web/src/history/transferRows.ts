@@ -8,7 +8,7 @@ export const STATUS_LABELS: Record<TransferStatus, string> = {
   REVERSED: 'Возвращён',
 };
 
-/** Хвост идентификатора счёта: имён и почт контрагентов API пока не отдаёт. */
+/** Хвост идентификатора счёта: замена имени, когда его нет (почты контрагентов API не отдаёт). */
 function accountTail(id: string): string {
   return `·${id.slice(-4)}`;
 }
@@ -22,8 +22,16 @@ export function transferTitle(item: TransferListItem, ownIds: ReadonlySet<string
     return 'Между своими счетами';
   }
   return item.direction === 'INCOMING'
-    ? `Со счёта ${accountTail(item.fromAccountId)}`
-    : `На счёт ${accountTail(item.toAccountId)}`;
+    ? (item.senderName ?? `Со счёта ${accountTail(item.fromAccountId)}`)
+    : (item.recipientName ?? `На счёт ${accountTail(item.toAccountId)}`);
+}
+
+/**
+ * Пометка «Входящий» у строки с именем отправителя: само имя направления не показывает, а у возвращённого
+ * перевода нет и знака перед суммой. Без имени направление уже сказано в названии («Со счёта ·1234»).
+ */
+export function isNamedIncoming(item: TransferListItem, ownIds: ReadonlySet<string>): boolean {
+  return item.direction === 'INCOMING' && item.senderName != null && !isOwnTransfer(item, ownIds);
 }
 
 export type AmountTone = 'out' | 'in' | 'muted';

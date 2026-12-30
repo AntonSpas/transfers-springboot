@@ -21,13 +21,17 @@ export async function openSection(page: Page, name: 'Главная' | 'Пере
 }
 
 /** Новый пользователь в отдельном контексте браузера (свои cookie, как на другом устройстве). */
-export async function registerUser(browser: Browser, role: string): Promise<User> {
+export async function registerUser(
+  browser: Browser,
+  role: string,
+  firstName = 'Анна',
+): Promise<User> {
   const context = await browser.newContext();
   const page = await context.newPage();
   // Адрес каждый раз новый: тесты можно повторять, не очищая базу.
   const email = `e2e-${role}-${randomUUID().slice(0, 8)}@example.test`;
   await page.goto('/register');
-  await page.getByLabel('Имя').fill('Анна');
+  await page.getByLabel('Имя').fill(firstName);
   await page.getByLabel('Фамилия').fill('Тестова');
   await page.getByLabel('Почта').fill(email);
   await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);

@@ -23,12 +23,15 @@ function Details({ transfer }: { transfer: Transfer }) {
   const accounts = useQuery(accountsQueryOptions);
   const labels = accountLabels(accounts.data ?? []);
   const account = (id: string) => labels.get(id) ?? `Счёт ·${id.slice(-4)}`;
+  // Перевод себе подписывается названием своего счёта, а не своим же именем.
+  const recipient =
+    labels.get(transfer.toAccountId) ?? transfer.recipientName ?? account(transfer.toAccountId);
   const { status, amount, currency, fee } = transfer;
   // Списано только то, что действительно ушло со счёта (при возврате ушло и вернулось).
   const debitedFee = status === 'COMPLETED' || status === 'REVERSED' ? fee : undefined;
 
   const rows: [name: string, value: string][] = [
-    ['Кому', account(transfer.toAccountId)],
+    ['Кому', recipient],
     ['Со счёта', account(transfer.fromAccountId)],
     ['Дата', when(transfer.createdAt)],
   ];

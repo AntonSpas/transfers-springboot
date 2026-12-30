@@ -110,6 +110,8 @@ export interface components {
             updatedAt: string;
             /** Format: date-time */
             reversedAt?: string | null;
+            senderName?: string | null;
+            recipientName?: string | null;
         };
         PageResponseTransferListItem: {
             content: components["schemas"]["TransferListItem"][];
@@ -141,6 +143,8 @@ export interface components {
             updatedAt: string;
             /** Format: date-time */
             reversedAt?: string | null;
+            senderName?: string | null;
+            recipientName?: string | null;
             /** @enum {string} */
             direction: "OUTGOING" | "INCOMING";
         };

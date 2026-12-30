@@ -20,13 +20,15 @@ const MONEY_FIELDS = new Set(['amount', 'fee', 'balance', 'balanceAfter']);
 
 /**
  * Поля, которые бэкенд может прислать как null или не прислать (по AI_CONTEXT.md и описаниям в схемах):
- * у входящих переводов нет комиссии и причины, у возврата нет времени возврата, у пополнения нет перевода.
+ * у входящих переводов нет комиссии и причины, у возврата нет времени возврата, у пополнения нет перевода,
+ * имён сторон нет у переводов без имени и пока перевод в обработке.
  * Остальные поля в ответах считаются обязательными: схемы springdoc не помечают их `required`,
  * и без этой таблицы каждое поле пришлось бы проверять на undefined.
  */
 const NULLABLE_FIELDS = {
-  TransferResponse: ['fee', 'failureReason', 'reversedAt'],
-  TransferListItem: ['fee', 'failureReason', 'reversedAt'],
+  TransferResponse: ['fee', 'failureReason', 'reversedAt', 'senderName', 'recipientName'],
+  TransferListItem: ['fee', 'failureReason', 'reversedAt', 'senderName', 'recipientName'],
+  RecipientLookupResponse: ['recipientName'],
   TransactionResponse: ['transferId'],
   ApiError: ['violations'],
   FieldViolation: [],

@@ -56,7 +56,7 @@ export function TransferPage() {
   const queryClient = useQueryClient();
 
   const send = useMutation({
-    mutationFn: (variables: Attempt & { email: string }) =>
+    mutationFn: (variables: Attempt & { email: string; name: string | undefined }) =>
       requestTransfer({
         fromAccountId: variables.fromAccountId,
         toAccountId: variables.toAccountId,
@@ -136,7 +136,11 @@ export function TransferPage() {
         };
     attempt.current = current;
     inFlight.current = true;
-    send.mutate({ ...current, email: email.trim().toLowerCase() });
+    send.mutate({
+      ...current,
+      email: email.trim().toLowerCase(),
+      name: recipient.kind === 'found' ? recipient.name : undefined,
+    });
   }
 
   const heading = <Title order={1}>Новый перевод</Title>;
@@ -178,6 +182,7 @@ export function TransferPage() {
         <TransferResult
           transfer={send.data}
           email={send.variables.email}
+          name={send.variables.name}
           onAgain={(status) => {
             // После отказа форма остаётся заполненной: исправить сумму и отправить заново.
             if (status !== 'FAILED') {

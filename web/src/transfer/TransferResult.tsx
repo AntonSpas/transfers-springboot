@@ -10,8 +10,9 @@ import { useTransferStatus } from './useTransferStatus';
 interface TransferResultProps {
   /** Ответ на отправку. Если перевод в обработке, дальше статус обновляется сам. */
   transfer: Transfer;
-  /** Почта получателя: имён в API пока нет. */
   email: string;
+  /** Имя из поиска получателя: пока перевод в обработке, в самом переводе имени ещё нет. */
+  name: string | undefined;
   onAgain: (status: Transfer['status']) => void;
 }
 
@@ -23,9 +24,10 @@ const TITLES = {
 } as const;
 
 /** Итог отправки. */
-export function TransferResult({ transfer: sent, email, onAgain }: TransferResultProps) {
+export function TransferResult({ transfer: sent, email, name, onAgain }: TransferResultProps) {
   const { transfer, gaveUp, checkFailed } = useTransferStatus(sent);
   const { status, amount, currency, fee, failureReason } = transfer;
+  const recipientName = transfer.recipientName ?? name;
   return (
     <>
       <div
@@ -36,7 +38,9 @@ export function TransferResult({ transfer: sent, email, onAgain }: TransferResul
       >
         <h2 className={status === 'FAILED' ? classes.titleBad : classes.title}>{TITLES[status]}</h2>
         <span className={classes.amount}>{formatMoney(amount, currency)}</span>
-        <span className={classes.muted}>{email}</span>
+        <span className={classes.muted}>
+          {recipientName === undefined ? email : `${recipientName} · ${email}`}
+        </span>
         {status === 'FAILED' ? (
           <p className={classes.text}>{describeFailureReason(failureReason)} Деньги не списаны.</p>
         ) : null}
