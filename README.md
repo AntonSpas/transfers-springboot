@@ -286,6 +286,7 @@ npm run build && npm run preview
 | `GET /accounts` | свои счета: по валюте, затем по времени открытия; без пагинации |
 | `GET /accounts/{id}`, `GET /accounts/{id}/balance` | счёт, баланс (только владельцу) |
 | `POST /accounts/{id}/deposits` | пополнение (только владельцу); заголовок `Idempotency-Key` обязателен |
+| `GET /accounts/{id}/transfer-fee?amount=` | комиссия перевода со своего счёта до отправки: `{amount, currency, fee, total}`; баланс не проверяется |
 | `GET /accounts/{accountId}/transactions` | история операций (только владельцу), новые сверху, пагинация |
 
 Ответ `/auth/*`: `{ userId, accessToken, tokenType, expiresIn }`. Токен — RS256, живёт 15 минут. Refresh-токен приходит только в cookie `refresh_token` (`HttpOnly`, `SameSite=Strict`, `Path=/auth`; `Secure` задаёт `REFRESH_TOKEN_COOKIE_SECURE`): непрозрачный, в базе хранится только его хэш, живёт 7 суток, вся цепочка не дольше 30; каждое обновление выдаёт новый, повтор уже использованного отзывает всю цепочку. Все отказы `/auth/refresh` дают один 401 `INVALID_REFRESH_TOKEN`; выданные access-токены после выхода живут до конца срока. Поиск получателя подтверждает, что адрес зарегистрирован (иначе получателя не выбрать), поэтому ограничен 20 запросами за 10 минут на пользователя.

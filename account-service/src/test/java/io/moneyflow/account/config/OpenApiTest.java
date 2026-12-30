@@ -36,7 +36,7 @@ class OpenApiTest extends IntegrationTestBase {
         assertThat(docs.path("info").path("title").asText()).isEqualTo("account-service API");
         assertThat(names(docs.path("paths"))).containsExactlyInAnyOrder(
                 "/auth/register", "/auth/login", "/auth/refresh", "/auth/logout", "/auth/me", "/accounts", "/accounts/lookup", "/accounts/{id}", "/accounts/{id}/balance",
-                "/accounts/{id}/deposits", "/accounts/{accountId}/transactions");
+                "/accounts/{id}/deposits", "/accounts/{id}/transfer-fee", "/accounts/{accountId}/transactions");
     }
 
     @Test
