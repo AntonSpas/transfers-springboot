@@ -114,7 +114,7 @@ public class TransferService {
         BigDecimal fee = fees.fee(normalized, accountCurrency.getCode(), accountCurrency.getMinorUnits());
         BigDecimal total = normalized.add(fee);
         if (from.getBalance().compareTo(total) < 0) {
-            throw new InsufficientFundsException(fromAccountId);
+            throw new InsufficientFundsException(fromAccountId, to.getOwnerId());
         }
 
         from.debit(total);

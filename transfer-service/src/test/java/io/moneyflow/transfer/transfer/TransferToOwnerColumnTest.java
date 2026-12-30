@@ -189,4 +189,36 @@ class TransferToOwnerColumnTest extends IntegrationTestBase {
         assertThat(repository.findById(t.getId()).orElseThrow().getStatus()).isEqualTo(TransferStatus.PENDING);
         assertThat(storedOwner(t.getId())).isNull();
     }
+
+    // ---------- имена сторон ----------
+
+    @Test
+    void processorStoresShortenedNamesOnCompletion() {
+        UUID[] id = new UUID[1];
+        AccountServiceClient client = mock(AccountServiceClient.class);
+        when(client.transfer(any())).thenAnswer(inv -> new AccountCallResult.Completed(new InternalTransferResult(
+                id[0], UUID.randomUUID(), UUID.randomUUID(), BigDecimal.ZERO, "Борис С.", "Анна П.")));
+        TransferProcessor processor = new TransferProcessor(repository, client, outboxWriter, txManager,
+                Clock.fixed(T0.plusSeconds(10), java.time.ZoneOffset.UTC));
+        id[0] = created(processor).getId();
+
+        processor.process(id[0]);
+
+        Transfer stored = repository.findById(id[0]).orElseThrow();
+        assertThat(stored.getFromOwnerName()).isEqualTo("Борис С.");
+        assertThat(stored.getToOwnerName()).isEqualTo("Анна П.");
+    }
+
+    @Test
+    void processorStoresRecipientNameOfRejectedTransfer() {
+        TransferProcessor processor =
+                processorReturning(new AccountCallResult.Rejected("INSUFFICIENT_FUNDS", "Анна П."));
+        Transfer t = created(processor);
+
+        processor.process(t.getId());
+
+        Transfer stored = repository.findById(t.getId()).orElseThrow();
+        assertThat(stored.getToOwnerName()).isEqualTo("Анна П.");
+        assertThat(stored.getFromOwnerName()).isNull();
+    }
 }

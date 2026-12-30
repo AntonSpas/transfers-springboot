@@ -1,5 +1,6 @@
 package io.moneyflow.account.account;
 
+import io.moneyflow.account.auth.User;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.moneyflow.account.support.IntegrationTestBase;
@@ -69,7 +70,7 @@ class RecipientLookupApiTest extends IntegrationTestBase {
     // ---------- успех и состав ответа ----------
 
     @Test
-    void foundAccountReturnsOnlyIdAndCurrency() throws Exception {
+    void foundAccountReturnsOnlyIdCurrencyAndName() throws Exception {
         UUID owner = newUser();
         UUID account = newAccount(owner, "USD", "123.45");
 
@@ -79,7 +80,8 @@ class RecipientLookupApiTest extends IntegrationTestBase {
 
         List<String> fields = new ArrayList<>();
         body.fieldNames().forEachRemaining(fields::add);
-        assertThat(fields).containsExactlyInAnyOrder("accountId", "currency");
+        assertThat(fields).containsExactlyInAnyOrder("accountId", "currency", "recipientName");
+        assertThat(body.get("recipientName").isNull()).isTrue(); // у пользователя без имени
         assertThat(body.get("accountId").asText()).isEqualTo(account.toString());
         assertThat(body.get("currency").asText()).isEqualTo("USD");
         assertThat(response.getContentAsString()).doesNotContain("123.45", "balance", "ownerId", emailOf(owner),
@@ -199,5 +201,19 @@ class RecipientLookupApiTest extends IntegrationTestBase {
         String body = lookup(email, "USD").andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
 
         assertThat(body).doesNotContain(email);
+    }
+
+    @Test
+    void namedOwnerIsShownWithoutTheFullSurname() throws Exception {
+        String email = "named-" + UUID.randomUUID() + "@example.com";
+        UUID owner = users.saveAndFlush(new User(email, "not-a-real-hash", "Анна", "Петрова")).getId();
+        newAccount(owner, "USD", "0");
+
+        MockHttpServletResponse response = lookup(email, "USD")
+                .andExpect(status().isOk()).andReturn().getResponse();
+        JsonNode body = objectMapper.readTree(response.getContentAsByteArray());
+
+        assertThat(body.get("recipientName").asText()).isEqualTo("Анна П.");
+        assertThat(body.toString()).doesNotContain("Петрова");
     }
 }

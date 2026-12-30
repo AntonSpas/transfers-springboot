@@ -168,4 +168,16 @@ class TransferGetApiTest extends IntegrationTestBase {
         assertThat(accountMock.requests()).isEmpty();
         accountMock.verify();
     }
+
+    @Test
+    void completedTransferShowsStoredNames() throws Exception {
+        Transfer done = newTransfer();
+        done.complete(Instant.now(), BigDecimal.ZERO, UUID.randomUUID(), "Boris S.", "Anna P.");
+        repository.saveAndFlush(done);
+
+        getAs(bearer(owner), done.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.senderName").value("Boris S."))
+                .andExpect(jsonPath("$.recipientName").value("Anna P."));
+    }
 }

@@ -12,13 +12,17 @@ import java.util.UUID;
  *
  * @param fee комиссия сверх суммы перевода; ответ account-service без поля (старая версия при поэтапном обновлении)
  *            читается как 0
+ * @param fromOwnerName сокращённое имя отправителя («Анна П.») или {@code null}
+ * @param toOwnerName   то же для получателя
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record InternalTransferResult(
         UUID transferId,
         UUID fromOwnerId,
         UUID toOwnerId,
-        BigDecimal fee
+        BigDecimal fee,
+        String fromOwnerName,
+        String toOwnerName
 ) {
 
     public InternalTransferResult {
@@ -27,5 +31,16 @@ public record InternalTransferResult(
         } else if (fee.signum() < 0) {
             throw new IllegalArgumentException("fee must not be negative");
         }
+    }
+
+    /** Ответ без имён. */
+    public InternalTransferResult(UUID transferId, UUID fromOwnerId, UUID toOwnerId, BigDecimal fee) {
+        this(transferId, fromOwnerId, toOwnerId, fee, null, null);
+    }
+
+    // имена не должны попадать в логи
+    @Override
+    public String toString() {
+        return "InternalTransferResult[transferId=" + transferId + "]";
     }
 }

@@ -108,7 +108,7 @@ public class AccountServiceClient {
         ErrorBody error = readError(response);
         String code = error == null ? null : error.code();
         if (isBusinessRefusal(status, code)) {
-            return new Attempt.Done(new AccountCallResult.Rejected(code));
+            return new Attempt.Done(new AccountCallResult.Rejected(code, error.toOwnerName()));
         }
         String message = error == null ? "no error body" : truncate(error.message());
         return new Attempt.Done(new AccountCallResult.UpstreamError(
@@ -168,7 +168,7 @@ public class AccountServiceClient {
 
     /** Нужные клиенту поля {@code ApiError} account-service. */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record ErrorBody(String code, String message) {
+    record ErrorBody(String code, String message, String toOwnerName) {
     }
 
     /** Итог одной попытки: окончательный результат или «повторить». */

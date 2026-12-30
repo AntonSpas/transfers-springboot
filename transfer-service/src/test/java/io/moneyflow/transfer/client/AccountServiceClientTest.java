@@ -308,4 +308,16 @@ class AccountServiceClientTest {
         assertThat(client.transfer(request())).isInstanceOf(AccountCallResult.UpstreamError.class);
         server.verify();
     }
+
+    @Test
+    void refusalForInsufficientFundsCarriesRecipientName() {
+        expectCall(ExpectedCount.once()).andRespond(withStatus(HttpStatusCode.valueOf(422))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"code\":\"INSUFFICIENT_FUNDS\",\"message\":\"m\",\"toOwnerName\":\"Anna P.\"}"));
+
+        AccountCallResult result = client.transfer(request());
+
+        assertThat(result).isEqualTo(new AccountCallResult.Rejected("INSUFFICIENT_FUNDS", "Anna P."));
+        assertThat(result.toString()).doesNotContain("Anna");
+    }
 }

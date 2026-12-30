@@ -1,6 +1,7 @@
 package io.moneyflow.account.ratelimit;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.moneyflow.account.auth.PublicNames;
 import io.moneyflow.account.account.RecipientLookupController;
 import io.moneyflow.account.account.RecipientLookupService;
 import io.moneyflow.account.common.GlobalExceptionHandler;
@@ -65,7 +66,8 @@ class RecipientLookupRateLimitTest extends IntegrationTestBase {
         RateLimitProperties props = new RateLimitProperties(true, null, null, null,
                 new Rule(limit, Duration.ofMinutes(10)));
         RateLimiter limiter = new RateLimiter(redis, props, clock, new SimpleMeterRegistry());
-        return MockMvcBuilders.standaloneSetup(new RecipientLookupController(service, limiter, props))
+        return MockMvcBuilders.standaloneSetup(new RecipientLookupController(service, limiter, props,
+                        new PublicNames(users)))
                 .setCustomArgumentResolvers(JWT_FROM_HEADER)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

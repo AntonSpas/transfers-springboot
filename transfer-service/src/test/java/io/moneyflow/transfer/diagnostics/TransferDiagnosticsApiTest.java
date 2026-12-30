@@ -158,4 +158,11 @@ class TransferDiagnosticsApiTest extends IntegrationTestBase {
         object.fieldNames().forEachRemaining(names::add);
         return names;
     }
+
+    @Test
+    void namesAreNotPartOfTheResponseType() {
+        assertThat(TransferDiagnosticsResponse.class.getRecordComponents())
+                .extracting(java.lang.reflect.RecordComponent::getName)
+                .noneMatch(name -> name.toLowerCase(java.util.Locale.ROOT).contains("name"));
+    }
 }

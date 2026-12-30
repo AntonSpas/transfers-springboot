@@ -281,7 +281,7 @@ npm run build && npm run preview
 | `POST /auth/login` `{email, password}` | вход; 200 |
 | `POST /auth/refresh` (без тела, cookie `refresh_token`) | новая пара токенов с ротацией; 200 |
 | `POST /auth/logout` | выход: отзыв цепочки refresh-токенов; всегда 204 |
-| `GET /accounts/lookup?email=&currency=` | счёт получателя по почте и валюте: `{accountId, currency}`; 404 `RECIPIENT_NOT_FOUND` |
+| `GET /accounts/lookup?email=&currency=` | счёт получателя по почте и валюте: `{accountId, currency, recipientName}` (имя в виде «Анна П.», `null` без имени); 404 `RECIPIENT_NOT_FOUND` |
 | `POST /accounts` `{currency}` | создать счёт текущего пользователя |
 | `GET /accounts` | свои счета: по валюте, затем по времени открытия; без пагинации |
 | `GET /accounts/{id}`, `GET /accounts/{id}/balance` | счёт, баланс (только владельцу) |
@@ -333,7 +333,7 @@ curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $TOKEN" -H 'Co
 | Метод и путь | Назначение |
 |---|---|
 | `POST /transfers` `{fromAccountId, toAccountId, amount, currency}` + заголовок `Idempotency-Key` | создать перевод; ключ обязателен, до 100 символов |
-| `GET /transfers/{id}` | перевод (только инициатору) |
+| `GET /transfers/{id}` | перевод (только инициатору); `senderName`, `recipientName` в виде «Анна П.» или `null` |
 | `GET /transfers?direction=outgoing\|incoming\|all&status=&from=&to=&page=&size=` | список переводов пользователя, новые сверху; `direction` по умолчанию `all`; входящие только `COMPLETED` и `REVERSED`, у получателя без `fee` и `failureReason`; перевод себе показан один раз как исходящий; 400 `INVALID_LIST_PARAMETER` |
 | `POST /transfers/{id}/reversal` | вернуть свой перевод целиком, один раз ([ниже](#возврат-перевода)) |
 
