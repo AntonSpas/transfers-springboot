@@ -26,8 +26,22 @@ const MONEY_FIELDS = new Set(['amount', 'fee', 'total', 'balance', 'balanceAfter
  * и без этой таблицы каждое поле пришлось бы проверять на undefined.
  */
 const NULLABLE_FIELDS = {
-  TransferResponse: ['fee', 'failureReason', 'reversedAt', 'senderName', 'recipientName'],
-  TransferListItem: ['fee', 'failureReason', 'reversedAt', 'senderName', 'recipientName'],
+  TransferResponse: [
+    'fee',
+    'failureReason',
+    'reversedAt',
+    'senderName',
+    'recipientName',
+    'reversibleUntil',
+  ],
+  TransferListItem: [
+    'fee',
+    'failureReason',
+    'reversedAt',
+    'senderName',
+    'recipientName',
+    'reversibleUntil',
+  ],
   RecipientLookupResponse: ['recipientName'],
   TransactionResponse: ['transferId'],
   ApiError: ['violations'],

@@ -71,4 +71,15 @@ class TransferListItemTest {
         }
         assertThat(TransferListItem.from(named, TransferDirection.INCOMING).toString()).doesNotContain("Анна");
     }
+
+    @Test
+    void reversalDeadlineIsForSenderOnly() {
+        Instant until = T0.plusSeconds(3600);
+        Transfer t = Transfer.createPending(UUID.randomUUID(), "key-" + UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("1"), "USD", T0);
+        t.complete(T0.plusSeconds(1), BigDecimal.ZERO, UUID.randomUUID(), null, null, until);
+
+        assertThat(TransferListItem.from(t, TransferDirection.OUTGOING).reversibleUntil()).isEqualTo(until);
+        assertThat(TransferListItem.from(t, TransferDirection.INCOMING).reversibleUntil()).isNull();
+    }
 }

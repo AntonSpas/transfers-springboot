@@ -3,6 +3,7 @@ package io.moneyflow.transfer.client;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -14,6 +15,7 @@ import java.util.UUID;
  *            читается как 0
  * @param fromOwnerName сокращённое имя отправителя («Анна П.») или {@code null}
  * @param toOwnerName   то же для получателя
+ * @param reversibleUntil до какого момента перевод можно вернуть или {@code null}
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record InternalTransferResult(
@@ -22,7 +24,8 @@ public record InternalTransferResult(
         UUID toOwnerId,
         BigDecimal fee,
         String fromOwnerName,
-        String toOwnerName
+        String toOwnerName,
+        Instant reversibleUntil
 ) {
 
     public InternalTransferResult {
@@ -35,7 +38,13 @@ public record InternalTransferResult(
 
     /** Ответ без имён. */
     public InternalTransferResult(UUID transferId, UUID fromOwnerId, UUID toOwnerId, BigDecimal fee) {
-        this(transferId, fromOwnerId, toOwnerId, fee, null, null);
+        this(transferId, fromOwnerId, toOwnerId, fee, null, null, null);
+    }
+
+    /** Ответ без срока возврата. */
+    public InternalTransferResult(UUID transferId, UUID fromOwnerId, UUID toOwnerId, BigDecimal fee,
+                                  String fromOwnerName, String toOwnerName) {
+        this(transferId, fromOwnerId, toOwnerId, fee, fromOwnerName, toOwnerName, null);
     }
 
     // имена не должны попадать в логи

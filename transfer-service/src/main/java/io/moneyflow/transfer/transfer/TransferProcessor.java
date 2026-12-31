@@ -96,10 +96,10 @@ public class TransferProcessor {
         return switch (call) {
             case AccountCallResult.Completed(var result) ->
                     finalizeTransfer(transferId, TransferStatus.COMPLETED, null, result.toOwnerId(), result.fee(),
-                            result.fromOwnerName(), result.toOwnerName());
+                            result.fromOwnerName(), result.toOwnerName(), result.reversibleUntil());
             case AccountCallResult.Rejected rejected ->
                     finalizeTransfer(transferId, TransferStatus.FAILED, rejected.reason(), null, null,
-                            null, rejected.toOwnerName());
+                            null, rejected.toOwnerName(), null);
             case AccountCallResult.Unavailable unavailable ->
                     new ProcessingResult(current, ProcessingResult.Outcome.PENDING_UNAVAILABLE);
             case AccountCallResult.UpstreamError error ->
@@ -121,13 +121,14 @@ public class TransferProcessor {
      *                  в переводе в той же транзакции, что и статус, и попадает в событие
      */
     private ProcessingResult finalizeTransfer(UUID transferId, TransferStatus target, String reason, UUID toOwnerId,
-                                              BigDecimal fee, String fromOwnerName, String toOwnerName) {
+                                              BigDecimal fee, String fromOwnerName, String toOwnerName,
+                                              Instant reversibleUntil) {
         Transfer result = Objects.requireNonNull(tx.execute(status -> {
             Transfer locked = repository.findByIdForUpdate(transferId)
                     .orElseThrow(() -> new IllegalStateException("Transfer not found: " + transferId));
             Instant now = now();
             boolean applied = target == TransferStatus.COMPLETED
-                    ? locked.complete(now, fee, toOwnerId, fromOwnerName, toOwnerName)
+                    ? locked.complete(now, fee, toOwnerId, fromOwnerName, toOwnerName, reversibleUntil)
                     : locked.fail(reason, now, toOwnerName);
             if (applied) {
                 if (target == TransferStatus.COMPLETED) {

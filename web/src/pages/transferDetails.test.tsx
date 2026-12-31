@@ -97,6 +97,20 @@ describe('детали перевода', () => {
     expect(rows()).not.toContain('Анна П.');
   });
 
+  it('срок возврата берётся из ответа сервера, а не из «24 часов»', async () => {
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    open(backend(() => jsonText(transfer('COMPLETED', 25, `,"reversibleUntil":"${later}"`))));
+    expect(await screen.findByRole('button', { name: 'Вернуть перевод' })).toBeInTheDocument();
+    expect(screen.getByText(/Вернуть можно до:/)).toBeInTheDocument();
+  });
+
+  it('срок сервера прошёл: кнопки нет, даже если перевод свежий', async () => {
+    const passed = new Date(Date.now() - 1000).toISOString();
+    open(backend(() => jsonText(transfer('COMPLETED', 1, `,"reversibleUntil":"${passed}"`))));
+    await screen.findByText('Кому');
+    expect(screen.queryByRole('button', { name: 'Вернуть перевод' })).not.toBeInTheDocument();
+  });
+
   it.each([
     ['старше суток', transfer('COMPLETED', 25)],
     ['в обработке', transfer('PENDING')],

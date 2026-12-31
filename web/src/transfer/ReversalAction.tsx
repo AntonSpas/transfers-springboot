@@ -9,6 +9,7 @@ import {
   transfersQueryKey,
   type Transfer,
 } from '../api/transfers';
+import { formatDay, formatTime } from '../lib/dates';
 import { describeReversalFailure } from './transferErrors';
 import { isReversalOffered } from './reversal';
 import classes from './ReversalAction.module.css';
@@ -50,6 +51,11 @@ export function ReversalAction({ transfer }: { transfer: Transfer }) {
   }
 
   const offered = isReversalOffered(transfer);
+  const until = transfer.reversibleUntil;
+  const deadline =
+    until == null
+      ? 'Возврат доступен ограниченное время после перевода.'
+      : `Вернуть можно до: ${formatDay(until)}, ${formatTime(until)}.`;
   return (
     <>
       {reversal.isError && transfer.status !== 'REVERSED' ? (
@@ -69,9 +75,7 @@ export function ReversalAction({ transfer }: { transfer: Transfer }) {
           >
             Вернуть перевод
           </Button>
-          <p className={classes.hint}>
-            Деньги вместе с комиссией вернутся на ваш счёт. Возврат доступен 24 часа после перевода.
-          </p>
+          <p className={classes.hint}>Деньги вместе с комиссией вернутся на ваш счёт. {deadline}</p>
         </>
       ) : null}
       <Modal

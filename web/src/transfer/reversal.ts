@@ -1,18 +1,23 @@
-/**
- * Сколько после перевода показывать кнопку возврата. Повторяет `app.reversal.window` account-service по
- * умолчанию (24 часа): API эту настройку не отдаёт. Окончательное решение принимает сервер.
- */
-export const REVERSAL_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Срок для переводов без `reversibleUntil` (проведены до того, как сервер начал его отдавать). */
+const FALLBACK_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+interface Reversible {
+  status: string;
+  updatedAt: string;
+  reversibleUntil?: string | null;
+}
 
 /**
- * Отсчёт от `updatedAt`, то есть от момента проведения: перевод, долго висевший в обработке, нельзя
- * считать по времени создания.
+ * Показывать ли кнопку возврата. Срок присылает сервер (`reversibleUntil`), окончательное решение тоже за ним:
+ * кнопка только не предлагает то, в чём заведомо откажут.
  */
-export function isReversalOffered(
-  transfer: { status: string; updatedAt: string },
-  now = Date.now(),
-): boolean {
-  return (
-    transfer.status === 'COMPLETED' && now - Date.parse(transfer.updatedAt) < REVERSAL_WINDOW_MS
-  );
+export function isReversalOffered(transfer: Reversible, now = Date.now()): boolean {
+  if (transfer.status !== 'COMPLETED') {
+    return false;
+  }
+  const until =
+    transfer.reversibleUntil == null
+      ? Date.parse(transfer.updatedAt) + FALLBACK_WINDOW_MS
+      : Date.parse(transfer.reversibleUntil);
+  return now < until;
 }

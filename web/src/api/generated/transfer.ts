@@ -112,6 +112,8 @@ export interface components {
             reversedAt?: string | null;
             senderName?: string | null;
             recipientName?: string | null;
+            /** Format: date-time */
+            reversibleUntil?: string | null;
         };
         PageResponseTransferListItem: {
             content: components["schemas"]["TransferListItem"][];
@@ -145,6 +147,8 @@ export interface components {
             reversedAt?: string | null;
             senderName?: string | null;
             recipientName?: string | null;
+            /** Format: date-time */
+            reversibleUntil?: string | null;
             /** @enum {string} */
             direction: "OUTGOING" | "INCOMING";
         };

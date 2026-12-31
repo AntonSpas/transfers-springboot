@@ -3,6 +3,7 @@ package io.moneyflow.account.transfer;
 import io.moneyflow.account.transaction.TransactionResponse;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -13,6 +14,8 @@ import java.util.UUID;
  * проводка {@code credit} — {@code amount}.
  * <p>
  * {@code fromOwnerName} и {@code toOwnerName} это сокращённые имена владельцев («Анна П.») или {@code null}.
+ * <p>
+ * {@code reversibleUntil} — до какого момента перевод можно вернуть ({@code app.reversal.window} от списания).
  */
 public record InternalTransferResponse(
         UUID transferId,
@@ -26,11 +29,13 @@ public record InternalTransferResponse(
         TransactionResponse debit,
         TransactionResponse credit,
         String fromOwnerName,
-        String toOwnerName
+        String toOwnerName,
+        Instant reversibleUntil
 ) {
 
     public static InternalTransferResponse from(TransferOutcome outcome, String currency,
-                                                String fromOwnerName, String toOwnerName) {
+                                                String fromOwnerName, String toOwnerName,
+                                                Instant reversibleUntil) {
         TransferResult result = outcome.result();
         return new InternalTransferResponse(
                 result.debit().getTransferId(),
@@ -44,7 +49,8 @@ public record InternalTransferResponse(
                 TransactionResponse.from(result.debit()),
                 TransactionResponse.from(result.credit()),
                 fromOwnerName,
-                toOwnerName);
+                toOwnerName,
+                reversibleUntil);
     }
 
     // имена не должны попадать в логи

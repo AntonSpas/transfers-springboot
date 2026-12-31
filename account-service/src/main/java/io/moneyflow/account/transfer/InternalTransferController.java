@@ -22,10 +22,12 @@ public class InternalTransferController {
 
     private final TransferService service;
     private final PublicNames names;
+    private final ReversalProperties reversal;
 
-    public InternalTransferController(TransferService service, PublicNames names) {
+    public InternalTransferController(TransferService service, PublicNames names, ReversalProperties reversal) {
         this.service = service;
         this.names = names;
+        this.reversal = reversal;
     }
 
     @PostMapping
@@ -34,7 +36,8 @@ public class InternalTransferController {
                 request.fromAccountId(), request.toAccountId(), request.amount(), request.currency());
         HttpStatus status = outcome.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
         return ResponseEntity.status(status).body(InternalTransferResponse.from(outcome, request.currency(),
-                names.of(outcome.fromOwnerId()), names.of(outcome.toOwnerId())));
+                names.of(outcome.fromOwnerId()), names.of(outcome.toOwnerId()),
+                reversal.deadline(outcome.result().debit().getCreatedAt())));
     }
 
     /** Свой обработчик вместо общего: к коду ошибки добавляется имя получателя. */

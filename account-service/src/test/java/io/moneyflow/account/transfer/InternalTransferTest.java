@@ -88,6 +88,19 @@ class InternalTransferTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.toOwnerId").value(ownerOf(to).toString()));
     }
 
+    /** Срок возврата считает account-service по своей настройке: 24 часа от проводки списания. */
+    @Test
+    void transfer_returnsReversalDeadline() throws Exception {
+        UUID from = newAccount("RUB", "100");
+        UUID to = newAccount("RUB", "0");
+
+        var response = body(transfer(UUID.randomUUID(), from, to, "10", "RUB").andExpect(status().isCreated()));
+
+        java.time.Instant debitedAt = java.time.Instant.parse(response.path("debit").path("createdAt").asText());
+        java.time.Instant until = java.time.Instant.parse(response.path("reversibleUntil").asText());
+        assertThat(until).isEqualTo(debitedAt.plus(java.time.Duration.ofHours(24)));
+    }
+
     @Test
     void transfer_writesInitiatorAsActorInAudit() throws Exception {
         UUID from = newAccount("RUB", "100");

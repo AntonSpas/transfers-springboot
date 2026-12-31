@@ -22,6 +22,7 @@ public record TransferListItem(
         Instant reversedAt,
         String senderName,
         String recipientName,
+        Instant reversibleUntil,
         TransferDirection direction
 ) {
 
@@ -36,7 +37,8 @@ public record TransferListItem(
         boolean incoming = direction == TransferDirection.INCOMING;
         return new TransferListItem(r.id(), r.fromAccountId(), r.toAccountId(), r.amount(),
                 incoming ? null : r.fee(), r.currency(), r.status(), incoming ? null : r.failureReason(),
-                r.createdAt(), r.updatedAt(), r.reversedAt(), r.senderName(), r.recipientName(), direction);
+                r.createdAt(), r.updatedAt(), r.reversedAt(), r.senderName(), r.recipientName(),
+                incoming ? null : r.reversibleUntil(), direction);
     }
 
     // имена не должны попадать в логи

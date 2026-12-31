@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.AnnotationTransactionAttribute
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 
@@ -67,7 +68,7 @@ class InternalTransferFeeTest extends IntegrationTestBase {
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(txManager, new AnnotationTransactionAttributeSource()));
         return MockMvcBuilders.standaloneSetup(new InternalTransferController((TransferService) proxy.getProxy(),
-                        new PublicNames(users)))
+                        new PublicNames(users), new ReversalProperties(Duration.ofHours(24))))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
                 .build();

@@ -95,6 +95,10 @@ public class Transfer implements Persistable<UUID> {
     @Column(name = "to_owner_name", length = 60)
     private String toOwnerName;
 
+    /** До какого момента перевод можно вернуть (посчитал account-service); {@code null}, если не проведён. */
+    @Column(name = "reversible_until")
+    private Instant reversibleUntil;
+
     /** Когда перевод возвращён; заполнено ровно у {@code REVERSED}. */
     @Column(name = "reversed_at")
     private Instant reversedAt;
@@ -179,6 +183,12 @@ public class Transfer implements Persistable<UUID> {
 
     /** То же с сокращёнными именами сторон из ответа account-service. */
     public boolean complete(Instant now, BigDecimal fee, UUID toOwnerId, String fromOwnerName, String toOwnerName) {
+        return complete(now, fee, toOwnerId, fromOwnerName, toOwnerName, null);
+    }
+
+    /** То же со сроком возврата из ответа account-service. */
+    public boolean complete(Instant now, BigDecimal fee, UUID toOwnerId, String fromOwnerName, String toOwnerName,
+                            Instant reversibleUntil) {
         require(now, "now");
         require(fee, "fee");
         if (fee.signum() < 0) {
@@ -192,6 +202,7 @@ public class Transfer implements Persistable<UUID> {
         this.toOwnerId = toOwnerId;
         this.fromOwnerName = fromOwnerName;
         this.toOwnerName = toOwnerName;
+        this.reversibleUntil = reversibleUntil;
         updatedAt = now;
         return true;
     }
@@ -305,6 +316,10 @@ public class Transfer implements Persistable<UUID> {
 
     public String getToOwnerName() {
         return toOwnerName;
+    }
+
+    public Instant getReversibleUntil() {
+        return reversibleUntil;
     }
 
     public String getIdempotencyKey() {
