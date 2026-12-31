@@ -21,10 +21,10 @@ import java.util.UUID;
  */
 public final class TestEvents {
 
-    public static final String COMPLETED_MESSAGE = "Вам поступил перевод 100.55 EUR";
+    public static final String COMPLETED_MESSAGE = "Вам поступил перевод 100,55\u00a0€";
     /** Отправителю по событию {@link #completed} (сумма 100.55 EUR, комиссия 1.01). */
-    public static final String SENT_MESSAGE = "Перевод 100.55 EUR выполнен, комиссия 1.01 EUR";
-    public static final String FAILED_INSUFFICIENT_FUNDS_MESSAGE = "Перевод 25.75 EUR не выполнен: недостаточно средств";
+    public static final String SENT_MESSAGE = "Перевод 100,55\u00a0€ выполнен, комиссия 1,01\u00a0€";
+    public static final String FAILED_INSUFFICIENT_FUNDS_MESSAGE = "Перевод 25,75\u00a0€ не выполнен: недостаточно средств";
 
     private TestEvents() {
     }
@@ -41,7 +41,7 @@ public final class TestEvents {
     }
 
     public static final String REVERSED_MESSAGE =
-            "Перевод 100.55 EUR возвращён отправителю, сумма списана с вашего счёта";
+            "Перевод 100,55\u00a0€ возвращён отправителю, сумма списана с вашего счёта";
 
     public static TransferReversedEvent reversed(UUID eventId, UUID initiatorId, UUID toOwnerId) {
         return new TransferReversedEvent(eventId, UUID.randomUUID(), initiatorId, UUID.randomUUID(), UUID.randomUUID(),

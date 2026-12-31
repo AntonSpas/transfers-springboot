@@ -13,13 +13,13 @@ class NotificationMessagesReversedTest {
     @Test
     void reversedMessageNamesAmountAndCurrency() {
         assertThat(NotificationMessages.transferReversed(new BigDecimal("100.50"), "EUR"))
-                .isEqualTo("Перевод 100.50 EUR возвращён отправителю, сумма списана с вашего счёта");
+                .isEqualTo("Перевод 100,50\u00a0€ возвращён отправителю, сумма списана с вашего счёта");
     }
 
     @Test
     void amountIsPlainWithoutExponent() {
         assertThat(NotificationMessages.transferReversed(new BigDecimal("1E+3"), "RUB"))
-                .contains("1000 RUB")
+                .contains("1\u00a0000,00\u00a0₽")
                 .doesNotContain("E+");
     }
 

@@ -60,11 +60,11 @@ test('перевод по почте и возврат видны обоим п�
   });
 
   await test.step('уведомления приходят обоим', async () => {
-    // Формат суммы в тексте задаёт notification-service: «100 RUB», «100.00 RUB» и подобное.
+    // Сумму в тексте форматирует notification-service: «100,00 ₽» с неразрывным пробелом.
     await sender.page.goto('/notifications');
-    await expect(sender.page.getByText(/Перевод 100(\.0+)? RUB выполнен/)).toBeVisible();
+    await expect(sender.page.getByText(/Перевод 100,00\s₽ выполнен/)).toBeVisible();
     await recipient.page.goto('/notifications');
-    await expect(recipient.page.getByText(/Вам поступил перевод 100(\.0+)? RUB/)).toBeVisible();
+    await expect(recipient.page.getByText(/Вам поступил перевод 100,00\s₽/)).toBeVisible();
   });
 
   await test.step('отправитель возвращает перевод, деньги возвращаются', async () => {
@@ -90,7 +90,7 @@ test('перевод по почте и возврат видны обоим п�
     await page.goto('/');
     await expect(mainBalance(page, '0,00 ₽')).toBeVisible();
     await page.goto('/notifications');
-    await expect(page.getByText(/Перевод 100(\.0+)? RUB возвращён отправителю/)).toBeVisible();
+    await expect(page.getByText(/Перевод 100,00\s₽ возвращён отправителю/)).toBeVisible();
   });
 
   await sender.context.close();

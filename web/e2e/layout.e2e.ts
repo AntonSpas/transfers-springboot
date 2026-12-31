@@ -70,7 +70,7 @@ test('страницы с данными на всех ширинах и в об
     ['/history', transferRow(page, /Борис Т\./)],
     ['/history?tab=operations', main.getByRole('listitem').or(main.locator('tbody tr')).first()],
     [detailsPath ?? '', page.getByRole('button', { name: 'Вернуть перевод' })],
-    ['/notifications', page.getByText(/Перевод 100(\.0+)? RUB выполнен/)],
+    ['/notifications', page.getByText(/Перевод 100,00\s₽ выполнен/)],
     ['/deposit', page.getByLabel('Сумма, ₽')],
     ['/accounts/new', page.getByRole('button', { name: 'Открыть счёт' })],
   ];
