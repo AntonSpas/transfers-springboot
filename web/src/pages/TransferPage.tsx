@@ -12,10 +12,12 @@ import { checkAmountField } from '../lib/amountField';
 import { newIdempotencyKey } from '../lib/idempotency';
 import { currencySymbol, formatMoney, isGreaterAmount } from '../lib/money';
 import { paths } from '../routes/paths';
+import { FeeSummary } from '../transfer/FeeSummary';
 import { RecipientStatus } from '../transfer/RecipientStatus';
 import { describeTransferFailure } from '../transfer/transferErrors';
 import { TransferResult } from '../transfer/TransferResult';
 import { useRecipientLookup } from '../transfer/useRecipientLookup';
+import { useTransferFee } from '../transfer/useTransferFee';
 import classes from './TransferPage.module.css';
 import { usePageTitle } from './usePageTitle';
 
@@ -37,7 +39,7 @@ interface Attempt {
 
 /**
  * Новый перевод: счёт списания, почта получателя и сумма. Валюта перевода всегда равна валюте счёта списания:
- * получатель ищется по ней. Комиссию бэкенд считает при отправке, заранее она не показывается.
+ * получатель ищется по ней. Комиссию считает только бэкенд: по введённой сумме форма спрашивает у него расчёт.
  * Ключ идемпотентности живёт, пока открыта страница: повтор после сбоя идёт с тем же ключом.
  */
 export function TransferPage() {
@@ -86,6 +88,7 @@ export function TransferPage() {
   const account = list.find((a) => a.id === wanted) ?? splitMainAccount(list).main;
   const recipient = useRecipientLookup(email, account?.currency);
   const checked = checkAmountField(text);
+  const fee = useTransferFee(account?.id, checked.amount);
 
   function changed() {
     setErrors({});
@@ -119,6 +122,9 @@ export function TransferPage() {
     } else if (!isRetry && isGreaterAmount(checked.amount, account.balance)) {
       // При повторе не проверяем: если первый запрос всё же прошёл, баланс уже уменьшен.
       next.amount = 'На счёте недостаточно денег';
+    } else if (!isRetry && fee.kind === 'ready' && isGreaterAmount(fee.total, account.balance)) {
+      // Расчёт ещё не пришёл или не удался: не задерживаем, баланс всё равно проверит сервер.
+      next.amount = 'На счёте не хватает денег на сумму и комиссию';
     }
     setErrors(next);
     setFailure(undefined);
@@ -275,7 +281,7 @@ export function TransferPage() {
           />
         </fieldset>
 
-        <p className={classes.fee}>Комиссия рассчитывается при отправке.</p>
+        <FeeSummary state={fee} currency={account.currency} />
 
         <Button
           type="submit"

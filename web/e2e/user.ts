@@ -72,6 +72,7 @@ export async function sendTransfer(page: Page, email: string, amount: string) {
   await page.getByLabel('Почта получателя').fill(email);
   await expect(page.getByText('Счёт найден')).toBeVisible();
   await page.getByLabel('Сумма, ₽').fill(amount);
+  await expect(page.getByRole('status', { name: 'Расчёт комиссии' })).toContainText('Спишется');
   await page.getByRole('button', { name: /^Отправить/ }).click();
   await expect(page.getByRole('heading', { name: 'Перевод выполнен' })).toBeVisible();
 }

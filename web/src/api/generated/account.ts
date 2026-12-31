@@ -142,6 +142,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{id}/transfer-fee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Рассчитать комиссию перевода со своего счёта
+         * @description Та же формула, что при переводе. Баланс не проверяется и ничего не списывается.
+         */
+        get: operations["preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{id}/balance": {
         parameters: {
             query?: never;
@@ -274,6 +294,12 @@ export interface components {
             email: string;
             firstName?: string | null;
             lastName?: string | null;
+        };
+        TransferFeeResponse: {
+            amount: string;
+            currency: string;
+            fee: string;
+            total: string;
         };
         BalanceResponse: {
             /** Format: uuid */
@@ -715,6 +741,76 @@ export interface operations {
             };
             /** @description ACCOUNT_NOT_FOUND */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query: {
+                /** @description Сумма перевода, например 100.50 */
+                amount: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Комиссия и сумма к списанию */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferFeeResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED: сумма не задана или не положительна; BAD_REQUEST: не число */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description UNAUTHORIZED: нет токена, он неверен или истёк */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description FORBIDDEN: счёт принадлежит другому пользователю */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description ACCOUNT_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description INVALID_AMOUNT_PRECISION: знаков после запятой больше, чем у валюты */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

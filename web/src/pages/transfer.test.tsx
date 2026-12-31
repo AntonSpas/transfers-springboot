@@ -160,7 +160,12 @@ describe('перевод: форма', () => {
     renderApp('/transfer', { fetchImpl: mock.fetchImpl });
     await user.type(await screen.findByLabelText('Сумма, ₽'), '500,5');
     expect(screen.getByRole('button', { name: /^Отправить 500,50/ })).toBeInTheDocument();
-    expect(screen.getByText('Комиссия рассчитывается при отправке.')).toBeInTheDocument();
+    // Ответ сервера без сумм: клиент не подставляет комиссию сам.
+    await waitFor(() => {
+      expect(screen.getByRole('status', { name: 'Расчёт комиссии' })).toHaveTextContent(
+        'Не удалось рассчитать комиссию',
+      );
+    }, wait);
   });
 
   it('счёт из ?from=', async () => {
@@ -217,5 +222,104 @@ describe('перевод: имя получателя', () => {
       expect(status()).toHaveTextContent('Счёт найден · рубли');
     }, wait);
     expect(status()).not.toHaveTextContent('null');
+  });
+});
+
+describe('перевод: комиссия до отправки', () => {
+  function feeBackend(preview: (amount: string) => Response) {
+    const mock = createMockFetch((r) => {
+      const url = new URL(r.url);
+      if (url.pathname === '/accounts') {
+        return jsonText(twoAccounts);
+      }
+      if (url.pathname.endsWith('/transfer-fee')) {
+        return preview(url.searchParams.get('amount') ?? '');
+      }
+      if (url.pathname === '/accounts/lookup') {
+        return found();
+      }
+      if (r.method === 'POST') {
+        return jsonText(
+          '{"id":"t1","fromAccountId":"rub-1","toAccountId":"other","amount":10,"currency":"RUB","status":"PENDING","createdAt":"2026-12-25T10:00:00Z","updatedAt":"2026-12-25T10:00:00Z"}',
+          202,
+        );
+      }
+      return emptyPage();
+    });
+    const asked = () =>
+      mock.requests
+        .map((r) => new URL(r.url))
+        .filter((u) => u.pathname.endsWith('/transfer-fee'))
+        .map((u) => `${u.pathname} ${u.searchParams.get('amount') ?? ''}`);
+    const posts = () => mock.requests.filter((r) => r.method === 'POST');
+    return { ...mock, asked, posts };
+  }
+
+  const answer = (fee: string, total: string) =>
+    jsonText(`{"amount":1,"currency":"RUB","fee":${fee},"total":${total}}`);
+  const line = () => screen.getByRole('status', { name: 'Расчёт комиссии' });
+  const lineText = () => line().textContent.replace(/\s/g, ' ');
+
+  async function open(preview: (amount: string) => Response) {
+    const user = userEvent.setup();
+    const mock = feeBackend(preview);
+    renderApp('/transfer', { fetchImpl: mock.fetchImpl });
+    const amount = await screen.findByLabelText('Сумма, ₽');
+    return { user, mock, amount };
+  }
+
+  it('после паузы один запрос по своему счёту: «Комиссия» и «Спишется»', async () => {
+    const { user, mock, amount } = await open(() => answer('1.0000', '101.5000'));
+    expect(line()).toBeEmptyDOMElement();
+    await user.type(amount, '100,50');
+    await waitFor(() => {
+      expect(lineText()).toContain('Комиссия 1,00 ₽');
+    }, wait);
+    expect(lineText()).toContain('Спишется 101,50 ₽');
+    expect(mock.asked()).toEqual(['/accounts/rub-1/transfer-fee 100.50']);
+  });
+
+  it('нулевая комиссия: «Без комиссии»; после правки суммы старые цифры не остаются', async () => {
+    const { user, amount } = await open((value) => answer('0.0000', value));
+    await user.type(amount, '100');
+    await waitFor(() => {
+      expect(lineText()).toContain('Без комиссии');
+    }, wait);
+    await user.type(amount, '0');
+    expect(lineText()).toBe('Считаем комиссию…');
+    await waitFor(() => {
+      expect(lineText()).toContain('Спишется 1 000,00 ₽');
+    }, wait);
+  });
+
+  it('с комиссией денег не хватает: перевод не уходит', async () => {
+    const { user, mock, amount } = await open(() => answer('10.0000', '1010.0000'));
+    await user.type(await emailField(), 'anna@example.com');
+    await user.type(amount, '1000');
+    await waitFor(() => {
+      expect(lineText()).toContain('Спишется 1 010,00 ₽');
+    }, wait);
+    await waitFor(() => {
+      expect(status()).toHaveTextContent('Счёт найден');
+    }, wait);
+    await user.click(screen.getByRole('button', { name: /^Отправить/ }));
+    expect(screen.getByText('На счёте не хватает денег на сумму и комиссию')).toBeInTheDocument();
+    expect(mock.posts()).toHaveLength(0);
+  });
+
+  it('расчёт не удался: об этом сказано, отправить всё равно можно', async () => {
+    const { user, mock, amount } = await open(() => apiErrorResponse(503, 'SERVICE_UNAVAILABLE'));
+    await user.type(await emailField(), 'anna@example.com');
+    await user.type(amount, '10');
+    await waitFor(() => {
+      expect(lineText()).toContain('Не удалось рассчитать комиссию');
+    }, wait);
+    await waitFor(() => {
+      expect(status()).toHaveTextContent('Счёт найден');
+    }, wait);
+    await user.click(screen.getByRole('button', { name: /^Отправить/ }));
+    await waitFor(() => {
+      expect(mock.posts()).toHaveLength(1);
+    });
   });
 });

@@ -16,7 +16,7 @@ const SERVICES = [
  * превращает такие числа в строки при чтении ответа и обратно в JSON-число при отправке, поэтому
  * сгенерированные типы описывают то, что видит код приложения, а не то, что идёт по сети.
  */
-const MONEY_FIELDS = new Set(['amount', 'fee', 'balance', 'balanceAfter']);
+const MONEY_FIELDS = new Set(['amount', 'fee', 'total', 'balance', 'balanceAfter']);
 
 /**
  * Поля, которые бэкенд может прислать как null или не прислать (по AI_CONTEXT.md и описаниям в схемах):
@@ -36,6 +36,8 @@ const NULLABLE_FIELDS = {
 };
 
 const PROPERTY_PATH = /^#\/components\/schemas\/([^/]+)\/([^/]+)$/;
+/** Денежный параметр запроса (`?amount=`): тоже строка, чтобы сумма не проходила через number. */
+const MONEY_QUERY_PATH = /\/parameters\/query\/amount$/;
 
 function parsePath(path) {
   const match = PROPERTY_PATH.exec(path ?? '');
@@ -47,7 +49,9 @@ const options = {
   propertiesRequiredByDefault: true,
   transform(schemaObject, { path }) {
     const target = parsePath(path);
-    if (target && MONEY_FIELDS.has(target.property) && schemaObject.type === 'number') {
+    const money =
+      (target && MONEY_FIELDS.has(target.property)) || MONEY_QUERY_PATH.test(path ?? '');
+    if (money && schemaObject.type === 'number') {
       return {
         schema: ts.factory.createKeywordTypeNode(ts.SyntaxKind.StringKeyword),
         questionToken: false,

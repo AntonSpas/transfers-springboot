@@ -5,7 +5,7 @@
  *  - запрос: строка суммы пишется в тело JSON-числом (так её ждёт контракт, `amount: number`).
  * Список полей совпадает с MONEY_FIELDS в scripts/generate-api.mjs.
  */
-export const MONEY_FIELDS = ['amount', 'fee', 'balance', 'balanceAfter'] as const;
+export const MONEY_FIELDS = ['amount', 'fee', 'total', 'balance', 'balanceAfter'] as const;
 
 const MONEY_FIELD_SET: ReadonlySet<string> = new Set(MONEY_FIELDS);
 
