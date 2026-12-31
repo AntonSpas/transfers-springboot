@@ -461,7 +461,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 
 ## notification-service
 
-Читает события переводов из топика `transfers.events.v1` и создаёт уведомления, затем «отправляет» их через заменяемый канал. Публичное API одно: `GET /notifications?page=&size=` с `Authorization: Bearer` (проверка по открытому ключу `JWT_PUBLIC_KEY_PATH`, как в transfer-service): свои уведомления, новые сверху, поля `id`, `type`, `message`, `createdAt`; отметки «прочитано» нет. Кроме него: `/actuator/health`, `/actuator/prometheus` и внутреннее `/internal/**`, порт 8083.
+Читает события переводов из топика `transfers.events.v1` и создаёт уведомления, затем «отправляет» их через заменяемый канал. Публичное API одно: `GET /notifications?page=&size=` с `Authorization: Bearer` (проверка по открытому ключу `JWT_PUBLIC_KEY_PATH`, как в transfer-service): свои уведомления, новые сверху, поля `id`, `type`, `message`, `createdAt`; отметки «прочитано» нет. Кроме него: `/actuator/health`, `/actuator/prometheus` и внутреннее `/internal/**`, порт 8083. Топик `transfers.events.v1` (3 партиции) объявляют и transfer-service, и notification-service: кто стартовал первым, тот и создаёт.
 
 - **Кому и что.** `TransferCompleted`: владельцу счёта зачисления (`toOwnerId`): «Вам поступил перевод {amount} {currency}»; если `toOwnerId` нет (событие старого формата), этого уведомления нет. Отправителю (`initiatorId`) об успехе приходит `TRANSFER_SENT`: «Перевод {amount} {currency} выполнен», а при ненулевой комиссии «…, комиссия {fee} {currency}». Если отправитель и получатель один пользователь (перевод между своими счетами), уведомление одно, как отправителю. `TransferFailed`: инициатору перевода: «Перевод {amount} {currency} не выполнен: {причина}».
 - **Возврат.** `TransferReversed`: получателю исходного перевода (`toOwnerId`), у которого сумма списана, тип `TRANSFER_REVERSED`; без `toOwnerId` уведомления нет. Выкатывайте notification-service раньше transfer-service: старый потребитель отправит неизвестный тип в DLT.
@@ -473,7 +473,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 
 | Переменная | По умолчанию | Что делает |
 |---|---|---|
-| `CONSUMER_ENABLED` | `true` | `false`: слушатель и создание топика DLT выключены, события остаются в Kafka и обработаются после включения |
+| `CONSUMER_ENABLED` | `true` | `false`: слушатель и создание топиков выключены, события остаются в Kafka и обработаются после включения |
 | `DISPATCH_ENABLED` | `true` | `false`: уведомления копятся в `NEW` и уйдут после включения |
 | `INTERNAL_API_TOKEN` | `internal_dev_token` | секрет заголовка `X-Internal-Token` для `/internal/**`, тот же, что у других сервисов; пустое значение останавливает старт |
 

@@ -17,7 +17,7 @@ import org.springframework.kafka.config.TopicBuilder;
 @ConditionalOnProperty(prefix = "app.outbox", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class OutboxTopicConfig {
 
-    static final int PARTITIONS = 3;
+    static final int PARTITIONS = Topics.TRANSFER_EVENTS_PARTITIONS;
     static final int REPLICAS = 1;
 
     @Bean
