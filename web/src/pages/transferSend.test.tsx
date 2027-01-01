@@ -248,3 +248,37 @@ describe('перевод: имя на экране результата', () => 
     expect(await resultOf('Перевод в обработке')).toHaveTextContent('Мария К. · maria@example.com');
   });
 });
+
+describe('перевод с главной на десктопе', () => {
+  function home(width: number) {
+    const mock = backend(() => completed());
+    renderApp('/', { fetchImpl: mock.fetchImpl, width });
+    return mock;
+  }
+
+  it('форма рядом с переводами; после отправки без «Готово», «Ещё перевод» очищает поля', async () => {
+    const user = userEvent.setup();
+    const mock = home(1280);
+    const panel = await screen.findByRole('region', { name: 'Новый перевод' });
+    expect(screen.getByRole('region', { name: 'Последние переводы' })).toBeInTheDocument();
+
+    await fill(user);
+    await user.click(submit());
+
+    expect(panel).toContainElement(
+      await screen.findByRole('heading', { name: 'Перевод выполнен' }),
+    );
+    expect(mock.posts()).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: 'Готово' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Ещё перевод' }));
+    expect(screen.getByLabelText('Почта получателя')).toHaveValue('');
+    expect(screen.getByLabelText('Сумма, ₽')).toHaveValue('');
+  });
+
+  it('на телефоне формы на главной нет', async () => {
+    home(390);
+    await screen.findByRole('region', { name: 'Последние переводы' });
+    expect(screen.queryByLabelText('Почта получателя')).not.toBeInTheDocument();
+  });
+});

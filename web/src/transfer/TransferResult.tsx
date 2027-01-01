@@ -14,6 +14,8 @@ interface TransferResultProps {
   /** Имя из поиска получателя: пока перевод в обработке, в самом переводе имени ещё нет. */
   name: string | undefined;
   onAgain: (status: Transfer['status']) => void;
+  /** Кнопка «Готово» ведёт на главную, поэтому на самой главной она не нужна. */
+  showDone?: boolean;
 }
 
 const TITLES = {
@@ -24,7 +26,13 @@ const TITLES = {
 } as const;
 
 /** Итог отправки. */
-export function TransferResult({ transfer: sent, email, name, onAgain }: TransferResultProps) {
+export function TransferResult({
+  transfer: sent,
+  email,
+  name,
+  onAgain,
+  showDone = true,
+}: TransferResultProps) {
   const { transfer, gaveUp, checkFailed } = useTransferStatus(sent);
   const { status, amount, currency, fee, failureReason } = transfer;
   const recipientName = transfer.recipientName ?? name;
@@ -65,11 +73,11 @@ export function TransferResult({ transfer: sent, email, name, onAgain }: Transfe
         <Button component={Link} to={`${paths.history}?tab=transfers`} size="lg">
           К списку переводов
         </Button>
-      ) : (
+      ) : showDone ? (
         <Button component={Link} to={paths.home} size="lg">
           Готово
         </Button>
-      )}
+      ) : null}
       <Button
         size="lg"
         variant="default"

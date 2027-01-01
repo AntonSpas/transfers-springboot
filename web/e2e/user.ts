@@ -69,6 +69,8 @@ export async function deposit(page: Page, amount: string) {
 /** Перевод по почте получателя до экрана «Перевод выполнен». */
 export async function sendTransfer(page: Page, email: string, amount: string) {
   await openSection(page, 'Перевод');
+  // На десктоп-главной есть такая же форма: без ожидания поля заполнились бы в ней до смены страницы.
+  await expect(page.getByRole('heading', { level: 1, name: 'Новый перевод' })).toBeVisible();
   await page.getByLabel('Почта получателя').fill(email);
   await expect(page.getByText('Счёт найден')).toBeVisible();
   await page.getByLabel('Сумма, ₽').fill(amount);

@@ -1,6 +1,6 @@
 import { Button, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type SubmitEvent } from 'react';
+import { useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { accountLabels, splitMainAccount } from '../accounts/accountLabels';
 import { accountsQueryKey, accountsQueryOptions } from '../api/accounts';
@@ -37,13 +37,26 @@ interface Attempt {
   currency: string;
 }
 
+/** Страница «Новый перевод» (на десктопе та же форма есть и на главной). */
+export function TransferPage() {
+  usePageTitle('Новый перевод');
+  return <TransferForm heading={<Title order={1}>Новый перевод</Title>} />;
+}
+
+interface TransferFormProps {
+  heading: ReactNode;
+  /** Форма в колонке на главной: занимает её ширину, поля меньше, без кнопки «Готово». */
+  embedded?: boolean;
+}
+
 /**
- * Новый перевод: счёт списания, почта получателя и сумма. Валюта перевода всегда равна валюте счёта списания:
+ * Форма перевода: счёт списания, почта получателя и сумма. Валюта перевода всегда равна валюте счёта списания:
  * получатель ищется по ней. Комиссию считает только бэкенд: по введённой сумме форма спрашивает у него расчёт.
  * Ключ идемпотентности живёт, пока открыта страница: повтор после сбоя идёт с тем же ключом.
  */
-export function TransferPage() {
-  usePageTitle('Новый перевод');
+export function TransferForm({ heading, embedded = false }: TransferFormProps) {
+  const width = embedded ? undefined : 480;
+  const gap = embedded ? 'md' : 'lg';
   const [searchParams] = useSearchParams();
   const accounts = useQuery(accountsQueryOptions);
 
@@ -149,11 +162,9 @@ export function TransferPage() {
     });
   }
 
-  const heading = <Title order={1}>Новый перевод</Title>;
-
   if (accounts.isPending) {
     return (
-      <Stack gap="lg" maw={480}>
+      <Stack gap={gap} maw={width}>
         {heading}
         <div role="status" aria-label="Загрузка счетов" className={classes.skeleton} />
       </Stack>
@@ -164,7 +175,7 @@ export function TransferPage() {
   // account-service лежит) не должен убирать экран результата и останавливать опрос статуса.
   if (accounts.isLoadingError) {
     return (
-      <Stack gap="lg" maw={480}>
+      <Stack gap={gap} maw={width}>
         {heading}
         <div role="alert" className={classes.banner}>
           <p>{describeApiError(accounts.error)}</p>
@@ -183,12 +194,13 @@ export function TransferPage() {
 
   if (send.isSuccess) {
     return (
-      <Stack gap="lg" maw={480}>
+      <Stack gap={gap} maw={width}>
         {heading}
         <TransferResult
           transfer={send.data}
           email={send.variables.email}
           name={send.variables.name}
+          showDone={!embedded}
           onAgain={(status) => {
             // После отказа форма остаётся заполненной: исправить сумму и отправить заново.
             if (status !== 'FAILED') {
@@ -205,7 +217,7 @@ export function TransferPage() {
 
   if (account === undefined) {
     return (
-      <Stack gap="lg" maw={480}>
+      <Stack gap={gap} maw={width}>
         {heading}
         <Text c="dimmed">У вас пока нет счетов. Откройте счёт и пополните его.</Text>
         <Button component={Link} to={paths.newAccount} size="lg">
@@ -221,7 +233,7 @@ export function TransferPage() {
       : `Отправить ${formatMoney(checked.amount, account.currency)}`;
 
   return (
-    <Stack gap="lg" maw={480}>
+    <Stack gap={gap} maw={width}>
       {heading}
       <form className={classes.form} onSubmit={handleSubmit} noValidate>
         {failure !== undefined ? (
@@ -270,8 +282,8 @@ export function TransferPage() {
             inputMode="decimal"
             autoComplete="off"
             placeholder="0,00"
-            size="xl"
-            classNames={{ input: classes.amountInput }}
+            size={embedded ? 'md' : 'xl'}
+            classNames={embedded ? undefined : { input: classes.amountInput }}
             value={text}
             error={errors.amount}
             onChange={(event) => {
@@ -285,7 +297,7 @@ export function TransferPage() {
 
         <Button
           type="submit"
-          size="xl"
+          size={embedded ? 'md' : 'xl'}
           loading={send.isPending}
           disabled={recipient.kind === 'rate-limited'}
         >
