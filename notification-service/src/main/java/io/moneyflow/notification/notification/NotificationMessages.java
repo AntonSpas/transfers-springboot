@@ -63,6 +63,18 @@ public final class NotificationMessages {
         return "Перевод " + money(amount, currency) + " возвращён отправителю, сумма списана с вашего счёта";
     }
 
+    /**
+     * Отправителю о возврате: «Вы вернули перевод 100,50 €: деньги снова на вашем счёте»; при ненулевой комиссии:
+     * «Вы вернули перевод 100,50 €: сумма и комиссия 1,00 € снова на вашем счёте».
+     */
+    public static String transferReturned(BigDecimal amount, String currency, BigDecimal fee) {
+        String base = "Вы вернули перевод " + money(amount, currency);
+        if (fee == null || fee.signum() == 0) {
+            return base + ": деньги снова на вашем счёте";
+        }
+        return base + ": сумма и комиссия " + money(fee, currency) + " снова на вашем счёте";
+    }
+
     private static String money(BigDecimal amount, String currency) {
         Objects.requireNonNull(amount, "amount");
         Objects.requireNonNull(currency, "currency");

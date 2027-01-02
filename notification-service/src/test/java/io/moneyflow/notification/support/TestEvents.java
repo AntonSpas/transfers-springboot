@@ -43,6 +43,9 @@ public final class TestEvents {
     public static final String REVERSED_MESSAGE =
             "Перевод 100,55\u00a0€ возвращён отправителю, сумма списана с вашего счёта";
 
+    public static final String RETURNED_MESSAGE =
+            "Вы вернули перевод 100,55\u00a0€: сумма и комиссия 1,01\u00a0€ снова на вашем счёте";
+
     public static TransferReversedEvent reversed(UUID eventId, UUID initiatorId, UUID toOwnerId) {
         return new TransferReversedEvent(eventId, UUID.randomUUID(), initiatorId, UUID.randomUUID(), UUID.randomUUID(),
                 new BigDecimal("100.55"), new BigDecimal("1.01"), "EUR", Instant.parse("2026-11-24T10:00:00.123456Z"),

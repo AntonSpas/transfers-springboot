@@ -52,7 +52,7 @@ test('перевод по почте и возврат видны обоим п�
   await test.step('получатель видит входящий перевод и деньги на счёте', async () => {
     const { page } = recipient;
     await openSection(page, 'История');
-    // Чужие изменения страница сама не узнаёт: данные перечитываются при открытии заново.
+    // Открытие страницы заново читает данные сразу, без ожидания автообновления.
     await page.goto('/history');
     await expect(transferRow(page, /Анна Т\./)).toContainText('+100,00 ₽');
     await page.goto('/');
@@ -81,6 +81,8 @@ test('перевод по почте и возврат видны обоим п�
     await expect(page.getByRole('button', { name: 'Вернуть перевод' })).toBeHidden();
     await openSection(page, 'Главная');
     await expect(mainBalance(page, '1 000,00 ₽')).toBeVisible();
+    await page.goto('/notifications');
+    await expect(page.getByText(/Вы вернули перевод 100,00\s₽/)).toBeVisible();
   });
 
   await test.step('получатель видит возврат: статус, баланс, уведомление', async () => {

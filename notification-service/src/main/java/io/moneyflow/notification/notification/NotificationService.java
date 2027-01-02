@@ -96,23 +96,34 @@ public class NotificationService {
     }
 
     /**
-     * Возврат перевода: уведомляется получатель исходного перевода ({@code toOwnerId}), у которого сумма списана
-     * обратно. Отправитель сам просил о возврате и узнаёт о нём из ответа API, поэтому второго уведомления нет
-     * (и схема V1 допускает одно уведомление на событие). Без {@code toOwnerId} получателя нет, уведомление не создаётся.
+     * Возврат перевода: получатель исходного перевода ({@code toOwnerId}) узнаёт, что сумма списана обратно,
+     * отправитель ({@code initiatorId}) о том, что деньги вернулись к нему (вместе с комиссией, если она была).
+     * При переводе между своими счетами уведомление одно, как отправителю. События без {@code toOwnerId} дают
+     * только уведомление отправителю; без обоих адресатов уведомлений нет.
      */
     @Transactional
     public Outcome handle(TransferReversedEvent event) {
         require(event, "event");
-        if (event.toOwnerId() == null) {
-            log.info("Событие {} (возврат перевода {}) без toOwnerId: получателя нет, уведомление не создаётся",
+        if (event.toOwnerId() == null && event.initiatorId() == null) {
+            log.info("Событие {} (возврат перевода {}) без toOwnerId и initiatorId: уведомлять некого",
                     event.eventId(), event.transferId());
             return Outcome.NO_RECIPIENT;
         }
         require(event.eventId(), "eventId");
         require(event.amount(), "amount");
         requireText(event.currency(), "currency");
-        return create(event.eventId(), event.toOwnerId(), NotificationType.TRANSFER_REVERSED,
-                NotificationMessages.transferReversed(event.amount(), event.currency()));
+        boolean created = false;
+        boolean selfTransfer = event.initiatorId() != null && event.initiatorId().equals(event.toOwnerId());
+        if (event.toOwnerId() != null && !selfTransfer) {
+            created |= create(event.eventId(), event.toOwnerId(), NotificationType.TRANSFER_REVERSED,
+                    NotificationMessages.transferReversed(event.amount(), event.currency())) == Outcome.CREATED;
+        }
+        if (event.initiatorId() != null) {
+            created |= create(event.eventId(), event.initiatorId(), NotificationType.TRANSFER_REVERSED,
+                    NotificationMessages.transferReturned(event.amount(), event.currency(), event.fee()))
+                    == Outcome.CREATED;
+        }
+        return created ? Outcome.CREATED : Outcome.DUPLICATE;
     }
 
     private Outcome create(UUID eventId, UUID userId, NotificationType type, String message) {
