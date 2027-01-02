@@ -78,6 +78,39 @@ describe('детали перевода', () => {
     expect(rows()).toContain('Списано5 050,00 ₽');
   });
 
+  it('«Кому» показывает имя получателя, если оно есть', async () => {
+    open(backend(() => jsonText(transfer('COMPLETED', 1, ',"recipientName":"Анна П."'))));
+    await waitFor(() => {
+      expect(rows()).toContain('КомуАнна П.');
+    });
+  });
+
+  it('перевод себе подписан названием своего счёта, а не своим именем', async () => {
+    const own = transfer('COMPLETED', 1, ',"recipientName":"Анна П."').replace(
+      'their-a1b2',
+      'mine-1111',
+    );
+    open(backend(() => jsonText(own)));
+    await waitFor(() => {
+      expect(rows()).toContain('КомуРубли');
+    });
+    expect(rows()).not.toContain('Анна П.');
+  });
+
+  it('срок возврата берётся из ответа сервера, а не из «24 часов»', async () => {
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    open(backend(() => jsonText(transfer('COMPLETED', 25, `,"reversibleUntil":"${later}"`))));
+    expect(await screen.findByRole('button', { name: 'Вернуть перевод' })).toBeInTheDocument();
+    expect(screen.getByText(/Вернуть можно до:/)).toBeInTheDocument();
+  });
+
+  it('срок сервера прошёл: кнопки нет, даже если перевод свежий', async () => {
+    const passed = new Date(Date.now() - 1000).toISOString();
+    open(backend(() => jsonText(transfer('COMPLETED', 1, `,"reversibleUntil":"${passed}"`))));
+    await screen.findByText('Кому');
+    expect(screen.queryByRole('button', { name: 'Вернуть перевод' })).not.toBeInTheDocument();
+  });
+
   it.each([
     ['старше суток', transfer('COMPLETED', 25)],
     ['в обработке', transfer('PENDING')],

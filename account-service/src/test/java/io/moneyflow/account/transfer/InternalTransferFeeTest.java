@@ -1,6 +1,7 @@
 package io.moneyflow.account.transfer;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.moneyflow.account.auth.PublicNames;
 import io.moneyflow.account.audit.AuditService;
 import io.moneyflow.account.account.CurrencyRepository;
 import io.moneyflow.account.cache.BalanceCache;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.AnnotationTransactionAttribute
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 
@@ -65,7 +67,8 @@ class InternalTransferFeeTest extends IntegrationTestBase {
         ProxyFactory proxy = new ProxyFactory(target);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(txManager, new AnnotationTransactionAttributeSource()));
-        return MockMvcBuilders.standaloneSetup(new InternalTransferController((TransferService) proxy.getProxy()))
+        return MockMvcBuilders.standaloneSetup(new InternalTransferController((TransferService) proxy.getProxy(),
+                        new PublicNames(users), new ReversalProperties(Duration.ofHours(24))))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
                 .build();

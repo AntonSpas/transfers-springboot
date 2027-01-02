@@ -16,7 +16,7 @@ import {
  */
 test('перевод по почте и возврат видны обоим пользователям', async ({ browser }) => {
   const recipient = await test.step('получатель регистрируется и открывает счёт', async () => {
-    const user = await registerUser(browser, 'recipient');
+    const user = await registerUser(browser, 'recipient', 'Борис');
     await openRubAccount(user.page);
     return user;
   });
@@ -37,12 +37,14 @@ test('перевод по почте и возврат видны обоим п�
 
   await test.step('перевод по почте получателя', async () => {
     await sendTransfer(sender.page, recipient.email, '100');
+    // Другой стороне показывается только имя с первой буквой фамилии.
+    await expect(sender.page.getByText(`Борис Т. · ${recipient.email}`)).toBeVisible();
   });
 
   await test.step('отправитель видит исходящий перевод', async () => {
     const { page } = sender;
     await openSection(page, 'История');
-    const row = transferRow(page, /На счёт ·/);
+    const row = transferRow(page, /Борис Т\./);
     await expect(row).toContainText('−100,00 ₽');
     await expect(row).toContainText('Выполнен');
   });
@@ -50,25 +52,25 @@ test('перевод по почте и возврат видны обоим п�
   await test.step('получатель видит входящий перевод и деньги на счёте', async () => {
     const { page } = recipient;
     await openSection(page, 'История');
-    // Чужие изменения страница сама не узнаёт: данные перечитываются при открытии заново.
+    // Открытие страницы заново читает данные сразу, без ожидания автообновления.
     await page.goto('/history');
-    await expect(transferRow(page, /Со счёта ·/)).toContainText('+100,00 ₽');
+    await expect(transferRow(page, /Анна Т\./)).toContainText('+100,00 ₽');
     await page.goto('/');
     await expect(mainBalance(page, '100,00 ₽')).toBeVisible();
   });
 
   await test.step('уведомления приходят обоим', async () => {
-    // Формат суммы в тексте задаёт notification-service: «100 RUB», «100.00 RUB» и подобное.
+    // Сумму в тексте форматирует notification-service: «100,00 ₽» с неразрывным пробелом.
     await sender.page.goto('/notifications');
-    await expect(sender.page.getByText(/Перевод 100(\.0+)? RUB выполнен/)).toBeVisible();
+    await expect(sender.page.getByText(/Перевод 100,00\s₽ выполнен/)).toBeVisible();
     await recipient.page.goto('/notifications');
-    await expect(recipient.page.getByText(/Вам поступил перевод 100(\.0+)? RUB/)).toBeVisible();
+    await expect(recipient.page.getByText(/Вам поступил перевод 100,00\s₽/)).toBeVisible();
   });
 
   await test.step('отправитель возвращает перевод, деньги возвращаются', async () => {
     const { page } = sender;
     await openSection(page, 'История');
-    await transferRow(page, /На счёт ·/)
+    await transferRow(page, /Борис Т\./)
       .getByRole('link')
       .click();
     await page.getByRole('button', { name: 'Вернуть перевод' }).click();
@@ -79,16 +81,18 @@ test('перевод по почте и возврат видны обоим п�
     await expect(page.getByRole('button', { name: 'Вернуть перевод' })).toBeHidden();
     await openSection(page, 'Главная');
     await expect(mainBalance(page, '1 000,00 ₽')).toBeVisible();
+    await page.goto('/notifications');
+    await expect(page.getByText(/Вы вернули перевод 100,00\s₽/)).toBeVisible();
   });
 
   await test.step('получатель видит возврат: статус, баланс, уведомление', async () => {
     const { page } = recipient;
     await page.goto('/history');
-    await expect(transferRow(page, /Со счёта ·/)).toContainText('Возвращён');
+    await expect(transferRow(page, /Анна Т\./)).toContainText('Возвращён');
     await page.goto('/');
     await expect(mainBalance(page, '0,00 ₽')).toBeVisible();
     await page.goto('/notifications');
-    await expect(page.getByText(/Перевод 100(\.0+)? RUB возвращён отправителю/)).toBeVisible();
+    await expect(page.getByText(/Перевод 100,00\s₽ возвращён отправителю/)).toBeVisible();
   });
 
   await sender.context.close();

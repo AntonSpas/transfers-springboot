@@ -28,6 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.testcontainers.kafka.KafkaContainer;
@@ -80,6 +82,10 @@ class TransferEventsKafkaIntegrationTest extends KafkaIntegrationTestBase {
     private KafkaContainer kafka;
     @Autowired
     private MeterRegistry meters;
+    @Autowired
+    private KafkaAdmin kafkaAdmin;
+    @Autowired
+    private ConsumerFactory<?, ?> consumerFactory;
 
     // ---------- публикация ----------
 
@@ -210,6 +216,20 @@ class TransferEventsKafkaIntegrationTest extends KafkaIntegrationTestBase {
 
     private static TransientDataAccessResourceException databaseDown() {
         return new TransientDataAccessResourceException("БД недоступна");
+    }
+
+    // ---------- настройка топика и потребителя ----------
+
+    @Test
+    void mainTopicIsCreatedByTheServiceWithAllPartitions() {
+        assertThat(kafkaAdmin.describeTopics(Topics.TRANSFER_EVENTS).get(Topics.TRANSFER_EVENTS).partitions())
+                .hasSize(Topics.TRANSFER_EVENTS_PARTITIONS);
+    }
+
+    @Test
+    void consumerNeverAutoCreatesTopics() {
+        assertThat(consumerFactory.getConfigurationProperties())
+                .containsEntry(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, "false");
     }
 
     // ---------- успешная обработка ----------

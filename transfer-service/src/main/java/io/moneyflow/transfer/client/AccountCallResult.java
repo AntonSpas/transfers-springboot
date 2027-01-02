@@ -12,9 +12,20 @@ public sealed interface AccountCallResult {
 
     /**
      * Бизнес-отказ: перевод не будет выполнен, повторять бессмысленно. Статус {@code FAILED},
-     * {@code reason} идёт в {@code failure_reason} (код ошибки account-service).
+     * {@code reason} идёт в {@code failure_reason} (код ошибки account-service). {@code toOwnerName} это сокращённое
+     * имя получателя, если account-service его прислал (только при нехватке средств).
      */
-    record Rejected(String reason) implements AccountCallResult {
+    record Rejected(String reason, String toOwnerName) implements AccountCallResult {
+
+        public Rejected(String reason) {
+            this(reason, null);
+        }
+
+        // имя не должно попадать в логи
+        @Override
+        public String toString() {
+            return "Rejected[reason=" + reason + "]";
+        }
     }
 
     /**

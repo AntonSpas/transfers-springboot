@@ -7,6 +7,9 @@ public final class Topics {
      * {@link TransferReversedEvent}. */
     public static final String TRANSFER_EVENTS = "transfers.events.v1";
 
+    /** Число партиций {@link #TRANSFER_EVENTS}: топик объявляют и отправитель, и получатель, значения должны совпадать. */
+    public static final int TRANSFER_EVENTS_PARTITIONS = 3;
+
     private Topics() {
     }
 }

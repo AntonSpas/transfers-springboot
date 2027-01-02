@@ -11,12 +11,10 @@ export type EndReason = 'signed-out' | 'expired';
 
 /**
  * Что известно о сессии. Объект заменяется целиком при каждом изменении (так нужно `useSyncExternalStore`).
- * Почта известна только после входа или регистрации в этой вкладке и только в памяти: бэкенд её не отдаёт,
- * после перезагрузки страницы её нет (план: `GET /auth/me`, см. HANDOFF).
+ * Кто вошёл, сессия не знает: почту и имя отдаёт `GET /auth/me` (src/api/profile.ts).
  */
 export interface SessionSnapshot {
   status: SessionStatus;
-  email: string | undefined;
   endReason: EndReason | undefined;
 }
 
@@ -38,7 +36,7 @@ export interface SessionService {
    */
   restore: () => Promise<void>;
   /** Принять токен после входа или регистрации. */
-  signIn: (accessToken: string, email?: string) => void;
+  signIn: (accessToken: string) => void;
   /** Выход: сервер отзывает refresh-токен, состояние очищается даже если сервер недоступен. */
   signOut: () => Promise<void>;
   /** Для `apiFetch`: ответ 401 на запрос с токеном `usedToken`. true: запрос стоит повторить. */
@@ -92,7 +90,6 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
 
   let snapshot: SessionSnapshot = {
     status: options.initialStatus ?? 'restoring',
-    email: undefined,
     endReason: undefined,
   };
   const listeners = new Set<() => void>();
@@ -100,11 +97,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
 
   function update(change: Partial<SessionSnapshot>) {
     const next = { ...snapshot, ...change };
-    if (
-      next.status === snapshot.status &&
-      next.email === snapshot.email &&
-      next.endReason === snapshot.endReason
-    ) {
+    if (next.status === snapshot.status && next.endReason === snapshot.endReason) {
       return;
     }
     snapshot = next;
@@ -116,7 +109,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   function endSession(reason: EndReason | undefined) {
     tokenStore.clear();
     const wasAuthenticated = snapshot.status === 'authenticated';
-    update({ status: 'anonymous', email: undefined, endReason: reason });
+    update({ status: 'anonymous', endReason: reason });
     if (wasAuthenticated) {
       endListeners.forEach((listener) => {
         listener();
@@ -186,9 +179,9 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
         });
       return restoring;
     },
-    signIn: (accessToken, email) => {
+    signIn: (accessToken) => {
       tokenStore.set(accessToken);
-      update({ status: 'authenticated', email, endReason: undefined });
+      update({ status: 'authenticated', endReason: undefined });
     },
     signOut: async () => {
       try {

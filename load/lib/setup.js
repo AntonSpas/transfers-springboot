@@ -70,7 +70,8 @@ export function prepare() {
 
   for (const batch of chunks(numbers, params.setupBatch)) {
     const registered = sendAll(batch.map((i) => request('POST', `${params.accountUrl}/auth/register`,
-      { email: `load-${run}-${i}@example.com`, password: PASSWORD }, 'POST /auth/register')), 201, 'регистрация');
+      { email: `load-${run}-${i}@example.com`, password: PASSWORD, firstName: 'Load', lastName: 'User' },
+      'POST /auth/register')), 201, 'регистрация');
     ttlSeconds = registered[0].expiresIn;
     // если не хватает уже сейчас, незачем регистрировать остальных
     requireTokenOutlivesRun(started, ttlSeconds);

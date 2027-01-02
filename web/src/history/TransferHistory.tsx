@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { describeApiError } from '../api/errorMessages';
 import { ApiError } from '../api/errors';
+import { liveRefresh } from '../api/liveRefresh';
 import { transfersQueryOptions } from '../api/transfers';
 import { useIsDesktop } from '../layout/useIsDesktop';
 import classes from './TransferHistory.module.css';
@@ -26,6 +27,7 @@ export function TransferHistory({ ownIds }: { ownIds: ReadonlySet<string> }) {
   const filters = readFilters(searchParams);
   const transfers = useQuery({
     ...transfersQueryOptions({ ...filters, size: TRANSFERS_PAGE_SIZE }),
+    ...liveRefresh,
     // Пока грузится другая страница или фильтр, прежний список остаётся на экране.
     placeholderData: keepPreviousData,
   });

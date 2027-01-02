@@ -15,6 +15,8 @@ function item(
     status?: string;
     direction?: string;
     reason?: string;
+    sender?: string;
+    recipient?: string;
   } = {},
 ) {
   const {
@@ -23,8 +25,11 @@ function item(
     status = 'COMPLETED',
     direction = 'OUTGOING',
     reason,
+    sender,
+    recipient,
   } = over;
-  return `{"id":"${id}","fromAccountId":"${from}","toAccountId":"${to}","amount":5000,"currency":"RUB","status":"${status}",${reason ? `"failureReason":"${reason}",` : ''}"direction":"${direction}","createdAt":"2026-12-20T12:00:00Z","updatedAt":"2026-12-20T12:00:00Z"}`;
+  const names = `${sender ? `"senderName":"${sender}",` : ''}${recipient ? `"recipientName":"${recipient}",` : ''}`;
+  return `{"id":"${id}","fromAccountId":"${from}","toAccountId":"${to}","amount":5000,"currency":"RUB","status":"${status}",${reason ? `"failureReason":"${reason}",` : ''}"direction":"${direction}",${names}"createdAt":"2026-12-20T12:00:00Z","updatedAt":"2026-12-20T12:00:00Z"}`;
 }
 
 const page = (items: string[], number = 0, total = items.length) =>
@@ -86,6 +91,30 @@ describe('история: переводы', () => {
     expect(reversed).toContain('Возвращён');
     const query = mock.queries()[0];
     expect(query?.toString()).toBe('direction=all&page=0&size=20');
+  });
+
+  it('с именами: получатель у исходящего, отправитель и «Входящий» у входящего', async () => {
+    const names = { sender: 'Пётр С.', recipient: 'Анна П.' };
+    const mock = backend(() =>
+      page([
+        item('1', names),
+        item('2', { ...names, from: 'their-c3d4', to: 'mine-1111', direction: 'INCOMING' }),
+        item('3', { ...names, to: 'mine-2222' }),
+      ]),
+    );
+    renderApp('/history', { fetchImpl: mock.fetchImpl });
+    await waitFor(() => {
+      expect(rows()[2]).toContain('Между своими счетами');
+    });
+    const [out, incoming, own] = rows();
+    expect(out).toContain('Анна П.');
+    expect(out).not.toContain('Пётр С.');
+    expect(out).not.toContain('Входящий');
+    expect(incoming).toContain('Пётр С.');
+    expect(incoming).not.toContain('Анна П.');
+    expect(incoming).toContain('Входящий · ');
+    expect(own).not.toContain('П.');
+    expect(own).not.toContain('Входящий');
   });
 
   it('фильтры уходят в запрос, у входящих нет лишних статусов', async () => {

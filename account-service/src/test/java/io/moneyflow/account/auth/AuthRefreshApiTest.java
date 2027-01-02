@@ -40,7 +40,7 @@ class AuthRefreshApiTest extends IntegrationTestBase {
 
     private ResultActions credentials(String path, String email, String password) throws Exception {
         return mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))));
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password, "firstName", "Анна", "lastName", "Петрова"))));
     }
 
     private ResultActions refresh(String refreshToken) throws Exception {

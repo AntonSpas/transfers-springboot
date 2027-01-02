@@ -1,5 +1,6 @@
 package io.moneyflow.account.account;
 
+import io.moneyflow.account.auth.PublicNames;
 import io.moneyflow.account.auth.CurrentUser;
 import io.moneyflow.account.common.ApiError;
 import io.moneyflow.account.config.OpenApiConfig;
@@ -24,7 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Поиск счёта получателя по почте. Этот эндпоинт по построению отвечает на вопрос «есть ли у этой почты счёт в этой
  * валюте», поэтому он только с токеном, строго ограничен по частоте (правило {@code lookup}, считаются все запросы,
- * в том числе неудачные) и ничего, кроме id счёта и валюты, не отдаёт.
+ * в том числе неудачные) и кроме id счёта, валюты и сокращённого
+ * имени владельца ничего не отдаёт.
  */
 @RestController
 @RequestMapping("/accounts/lookup")
@@ -38,15 +40,19 @@ public class RecipientLookupController {
     private final RateLimiter rateLimiter;
     private final RateLimitProperties rateLimits;
 
+    private final PublicNames names;
+
     public RecipientLookupController(RecipientLookupService service, RateLimiter rateLimiter,
-                                     RateLimitProperties rateLimits) {
+                                     RateLimitProperties rateLimits, PublicNames names) {
+        this.names = names;
         this.service = service;
         this.rateLimiter = rateLimiter;
         this.rateLimits = rateLimits;
     }
 
     @Operation(summary = "Найти счёт получателя по почте и валюте",
-            description = "Возвращает только id счёта и валюту. Если у пользователя несколько счетов в этой валюте, "
+            description = "Возвращает id счёта, валюту и имя владельца в виде «Анна П.» (null, если имени нет). "
+                    + "Если у пользователя несколько счетов в этой валюте, "
                     + "возвращается самый старый. Ответ для почты, которой нет в системе, и для почты без счёта в этой "
                     + "валюте один и тот же (404 RECIPIENT_NOT_FOUND). Частота ограничена на пользователя: по умолчанию "
                     + "20 запросов за 10 минут, считаются и неудачные.")
@@ -67,6 +73,6 @@ public class RecipientLookupController {
         // Лимит раньше всего остального, и считается каждый запрос: перебор почт упирается в него, а не в проверки
         rateLimiter.require("lookup", CurrentUser.id(jwt).toString(), rateLimits.lookup());
         Account account = service.find(email, currency).orElseThrow(RecipientNotFoundException::new);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(RecipientLookupResponse.from(account));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(RecipientLookupResponse.from(account, names.of(account.getOwnerId())));
     }
 }

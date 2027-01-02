@@ -1,0 +1,12 @@
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  /* Место занято и без расчёта, чтобы кнопка не прыгала при наборе. */
+  min-height: 1.25rem;
+  color: var(--app-text-secondary);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}

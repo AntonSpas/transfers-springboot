@@ -22,7 +22,10 @@ export function RecipientStatus({ state, currency, isSourceAccount }: RecipientS
         Это ваш счёт списания. Укажите другую почту или другой счёт.
       </span>
     ) : (
-      <span className={classes.good}>Счёт найден · {currencyNameLower(currency)}</span>
+      <span className={classes.good}>
+        Счёт найден · {state.name === undefined ? null : `${state.name} · `}
+        {currencyNameLower(currency)}
+      </span>
     );
   } else if (state.kind === 'not-found') {
     content = (

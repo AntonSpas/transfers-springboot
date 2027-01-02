@@ -16,8 +16,6 @@ interface RenderAppOptions {
   width?: number;
   /** Вошёл ли пользователь; по умолчанию да. */
   authenticated?: boolean;
-  /** Почта текущего входа (если не задана, как после перезагрузки страницы). */
-  email?: string;
   prefersDark?: boolean;
   /** Подмена сети: заменяет глобальный fetch на время теста. По умолчанию счетов нет, выход успешен. */
   fetchImpl?: typeof fetch;
@@ -43,7 +41,7 @@ const defaultFetch: typeof fetch = (input) => {
 
 /** Рисует всё приложение по заданному адресу в памяти, с темой, сессией и заданной шириной окна. */
 export function renderApp(path: string, options: RenderAppOptions = {}) {
-  const { width = 390, authenticated = true, prefersDark = false, email } = options;
+  const { width = 390, authenticated = true, prefersDark = false } = options;
   mockMatchMedia({ width, prefersDark });
   vi.stubGlobal('fetch', options.fetchImpl ?? defaultFetch);
   const service =
@@ -54,7 +52,7 @@ export function renderApp(path: string, options: RenderAppOptions = {}) {
       initialStatus: authenticated ? 'authenticated' : 'anonymous',
     });
   if (authenticated && options.service === undefined) {
-    service.signIn('test-token', email);
+    service.signIn('test-token');
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const result = render(

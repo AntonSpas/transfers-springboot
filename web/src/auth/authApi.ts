@@ -12,8 +12,13 @@ export async function requestLogin(credentials: Credentials): Promise<string> {
   return unwrap(result).accessToken;
 }
 
+export interface Registration extends Credentials {
+  firstName: string;
+  lastName: string;
+}
+
 /** `POST /auth/register`: создаёт пользователя и сразу даёт токен, как вход. */
-export async function requestRegister(credentials: Credentials): Promise<string> {
-  const result = await api.account.POST('/auth/register', { body: credentials });
+export async function requestRegister(registration: Registration): Promise<string> {
+  const result = await api.account.POST('/auth/register', { body: registration });
   return unwrap(result).accessToken;
 }

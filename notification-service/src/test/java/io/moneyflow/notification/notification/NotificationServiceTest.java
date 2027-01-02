@@ -62,13 +62,13 @@ class NotificationServiceTest extends IntegrationTestBase {
                 .containsExactly(NotificationType.TRANSFER_COMPLETED, NotificationType.TRANSFER_SENT);
         Notification toRecipient = list.get(0);
         assertThat(toRecipient.getUserId()).isEqualTo(recipient);
-        assertThat(toRecipient.getMessage()).isEqualTo("Вам поступил перевод 100.50 EUR");
+        assertThat(toRecipient.getMessage()).isEqualTo("Вам поступил перевод 100,50\u00a0€");
         assertThat(toRecipient.getStatus()).isEqualTo(NotificationStatus.NEW);
         assertThat(toRecipient.getSentAt()).isNull();
         assertThat(toRecipient.getCreatedAt()).isBetween(before, Instant.now());
         Notification toSender = list.get(1);
         assertThat(toSender.getUserId()).isEqualTo(initiator);
-        assertThat(toSender.getMessage()).isEqualTo("Перевод 100.50 EUR выполнен");
+        assertThat(toSender.getMessage()).isEqualTo("Перевод 100,50\u00a0€ выполнен");
         assertThat(toSender.getStatus()).isEqualTo(NotificationStatus.NEW);
     }
 
@@ -83,8 +83,8 @@ class NotificationServiceTest extends IntegrationTestBase {
                 UUID.randomUUID(), new BigDecimal("100.50"), "EUR", Instant.now(), UUID.randomUUID(),
                 new BigDecimal("1.50")));
 
-        assertThat(sentMessage(free)).isEqualTo("Перевод 100.50 EUR выполнен");
-        assertThat(sentMessage(paid)).isEqualTo("Перевод 100.50 EUR выполнен, комиссия 1.50 EUR");
+        assertThat(sentMessage(free)).isEqualTo("Перевод 100,50\u00a0€ выполнен");
+        assertThat(sentMessage(paid)).isEqualTo("Перевод 100,50\u00a0€ выполнен, комиссия 1,50\u00a0€");
     }
 
     private String sentMessage(UUID eventId) {
@@ -106,7 +106,7 @@ class NotificationServiceTest extends IntegrationTestBase {
         assertThat(list).hasSize(1);
         assertThat(list.get(0).getUserId()).isEqualTo(owner);
         assertThat(list.get(0).getType()).isEqualTo(NotificationType.TRANSFER_SENT);
-        assertThat(list.get(0).getMessage()).isEqualTo("Перевод 100.50 EUR выполнен");
+        assertThat(list.get(0).getMessage()).isEqualTo("Перевод 100,50\u00a0€ выполнен");
     }
 
     @Test
@@ -120,18 +120,18 @@ class NotificationServiceTest extends IntegrationTestBase {
         Notification n = repository.findBySourceEventId(eventId).getFirst();
         assertThat(n.getUserId()).isEqualTo(initiator);
         assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_FAILED);
-        assertThat(n.getMessage()).isEqualTo("Перевод 25.00 EUR не выполнен: недостаточно средств");
+        assertThat(n.getMessage()).isEqualTo("Перевод 25,00\u00a0€ не выполнен: недостаточно средств");
         assertThat(n.getStatus()).isEqualTo(NotificationStatus.NEW);
     }
 
     @Test
-    void failedEventWithUnknownReasonKeepsCodeInMessage() {
+    void failedEventWithUnknownReasonDoesNotShowTheCode() {
         UUID eventId = UUID.randomUUID();
 
         service.handle(failed(eventId, UUID.randomUUID(), "ACCOUNT_CLOSED"));
 
         assertThat(repository.findBySourceEventId(eventId).getFirst().getMessage())
-                .isEqualTo("Перевод 25.00 EUR не выполнен: ACCOUNT_CLOSED");
+                .isEqualTo("Перевод 25,00\u00a0€ не выполнен: банк отклонил перевод");
     }
 
     @Test
@@ -154,7 +154,7 @@ class NotificationServiceTest extends IntegrationTestBase {
         UUID initiator = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         jdbc.update("INSERT INTO notifications (id, user_id, type, message, source_event_id) VALUES (?, ?, ?, ?, ?)",
-                UUID.randomUUID(), recipient, "TRANSFER_COMPLETED", "Вам поступил перевод 100.50 EUR", eventId);
+                UUID.randomUUID(), recipient, "TRANSFER_COMPLETED", "Вам поступил перевод 100,50\u00a0€", eventId);
 
         Outcome outcome = service.handle(completed(eventId, initiator, recipient));
 

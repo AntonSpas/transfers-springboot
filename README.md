@@ -260,7 +260,7 @@ npm run build && npm run preview
 
 Сценарий (кнопка **Try it out** у каждого метода):
 
-1. В account-service вызовите `POST /auth/register` дважды: для отправителя и получателя. Сохраните оба `accessToken`.
+1. В account-service вызовите `POST /auth/register` дважды: для отправителя и получателя (с именем и фамилией). Сохраните оба `accessToken`.
 2. Нажмите **Authorize**, вставьте токен получателя (без слова `Bearer`), создайте счёт `POST /accounts` с `{"currency": "RUB"}` и скопируйте его `id`.
 3. В том же окне выйдите (**Logout**), авторизуйтесь токеном отправителя, создайте второй счёт и пополните его: `POST /accounts/{id}/deposits`, в `Idempotency-Key` любая новая строка.
 4. В transfer-service нажмите **Authorize** с токеном отправителя и выполните `POST /transfers` с новым `Idempotency-Key`: ответ 201 и `COMPLETED`.
@@ -276,15 +276,17 @@ npm run build && npm run preview
 
 | Метод и путь | Назначение |
 |---|---|
-| `POST /auth/register` `{email, password}` | регистрация, сразу возвращает токен; 201 |
+| `POST /auth/register` `{email, password, firstName, lastName}` | регистрация, сразу возвращает токен; 201. Имя и фамилия: 2–50 символов, русские или латинские буквы (оба поля на одном алфавите); дефис, апостроф, пробел только между буквами |
+| `GET /auth/me` | свой профиль `{userId, email, firstName, lastName}` (нужен access-токен) |
 | `POST /auth/login` `{email, password}` | вход; 200 |
 | `POST /auth/refresh` (без тела, cookie `refresh_token`) | новая пара токенов с ротацией; 200 |
 | `POST /auth/logout` | выход: отзыв цепочки refresh-токенов; всегда 204 |
-| `GET /accounts/lookup?email=&currency=` | счёт получателя по почте и валюте: `{accountId, currency}`; 404 `RECIPIENT_NOT_FOUND` |
+| `GET /accounts/lookup?email=&currency=` | счёт получателя по почте и валюте: `{accountId, currency, recipientName}` (имя в виде «Анна П.», `null` без имени); 404 `RECIPIENT_NOT_FOUND` |
 | `POST /accounts` `{currency}` | создать счёт текущего пользователя |
 | `GET /accounts` | свои счета: по валюте, затем по времени открытия; без пагинации |
 | `GET /accounts/{id}`, `GET /accounts/{id}/balance` | счёт, баланс (только владельцу) |
 | `POST /accounts/{id}/deposits` | пополнение (только владельцу); заголовок `Idempotency-Key` обязателен |
+| `GET /accounts/{id}/transfer-fee?amount=` | комиссия перевода со своего счёта до отправки: `{amount, currency, fee, total}`; баланс не проверяется |
 | `GET /accounts/{accountId}/transactions` | история операций (только владельцу), новые сверху, пагинация |
 
 Ответ `/auth/*`: `{ userId, accessToken, tokenType, expiresIn }`. Токен — RS256, живёт 15 минут. Refresh-токен приходит только в cookie `refresh_token` (`HttpOnly`, `SameSite=Strict`, `Path=/auth`; `Secure` задаёт `REFRESH_TOKEN_COOKIE_SECURE`): непрозрачный, в базе хранится только его хэш, живёт 7 суток, вся цепочка не дольше 30; каждое обновление выдаёт новый, повтор уже использованного отзывает всю цепочку. Все отказы `/auth/refresh` дают один 401 `INVALID_REFRESH_TOKEN`; выданные access-токены после выхода живут до конца срока. Поиск получателя подтверждает, что адрес зарегистрирован (иначе получателя не выбрать), поэтому ограничен 20 запросами за 10 минут на пользователя.
@@ -297,7 +299,7 @@ npm run build && npm run preview
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8081/auth/register -H 'Content-Type: application/json' \
-  -d '{"email":"a@example.com","password":"password123"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+  -d '{"email":"a@example.com","password":"password123","firstName":"Anna","lastName":"Petrova"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
 curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"currency":"RUB"}'
 ```
 
@@ -332,7 +334,7 @@ curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $TOKEN" -H 'Co
 | Метод и путь | Назначение |
 |---|---|
 | `POST /transfers` `{fromAccountId, toAccountId, amount, currency}` + заголовок `Idempotency-Key` | создать перевод; ключ обязателен, до 100 символов |
-| `GET /transfers/{id}` | перевод (только инициатору) |
+| `GET /transfers/{id}` | перевод (только инициатору); `senderName`, `recipientName` в виде «Анна П.» или `null`; `reversibleUntil` (до какого момента можно вернуть) только у `COMPLETED` |
 | `GET /transfers?direction=outgoing\|incoming\|all&status=&from=&to=&page=&size=` | список переводов пользователя, новые сверху; `direction` по умолчанию `all`; входящие только `COMPLETED` и `REVERSED`, у получателя без `fee` и `failureReason`; перевод себе показан один раз как исходящий; 400 `INVALID_LIST_PARAMETER` |
 | `POST /transfers/{id}/reversal` | вернуть свой перевод целиком, один раз ([ниже](#возврат-перевода)) |
 
@@ -416,7 +418,7 @@ docker compose exec postgres psql -U postgres -d transfer_db \
 
 ```bash
 reg() { curl -s -X POST localhost:8081/auth/register -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$1\",\"password\":\"password123\"}" | sed -E 's/.*"accessToken":"([^"]+)".*/\1/'; }
+  -d "{\"email\":\"$1\",\"password\":\"password123\",\"firstName\":\"Anna\",\"lastName\":\"Petrova\"}" | sed -E 's/.*"accessToken":"([^"]+)".*/\1/'; }
 id()  { sed -E 's/.*"id":"([^"]+)".*/\1/'; }
 A=$(reg a$RANDOM@example.com); B=$(reg b$RANDOM@example.com)
 acc() { curl -s -X POST localhost:8081/accounts -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d '{"currency":"RUB"}' | id; }
@@ -459,10 +461,10 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 
 ## notification-service
 
-Читает события переводов из топика `transfers.events.v1` и создаёт уведомления, затем «отправляет» их через заменяемый канал. Публичное API одно: `GET /notifications?page=&size=` с `Authorization: Bearer` (проверка по открытому ключу `JWT_PUBLIC_KEY_PATH`, как в transfer-service): свои уведомления, новые сверху, поля `id`, `type`, `message`, `createdAt`; отметки «прочитано» нет. Кроме него: `/actuator/health`, `/actuator/prometheus` и внутреннее `/internal/**`, порт 8083.
+Читает события переводов из топика `transfers.events.v1` и создаёт уведомления, затем «отправляет» их через заменяемый канал. Публичное API одно: `GET /notifications?page=&size=` с `Authorization: Bearer` (проверка по открытому ключу `JWT_PUBLIC_KEY_PATH`, как в transfer-service): свои уведомления, новые сверху, поля `id`, `type`, `message`, `createdAt`; отметки «прочитано» нет. Кроме него: `/actuator/health`, `/actuator/prometheus` и внутреннее `/internal/**`, порт 8083. Топик `transfers.events.v1` (3 партиции) объявляют и transfer-service, и notification-service: кто стартовал первым, тот и создаёт.
 
-- **Кому и что.** `TransferCompleted`: владельцу счёта зачисления (`toOwnerId`): «Вам поступил перевод {amount} {currency}»; если `toOwnerId` нет (событие старого формата), этого уведомления нет. Отправителю (`initiatorId`) об успехе приходит `TRANSFER_SENT`: «Перевод {amount} {currency} выполнен», а при ненулевой комиссии «…, комиссия {fee} {currency}». Если отправитель и получатель один пользователь (перевод между своими счетами), уведомление одно, как отправителю. `TransferFailed`: инициатору перевода: «Перевод {amount} {currency} не выполнен: {причина}».
-- **Возврат.** `TransferReversed`: получателю исходного перевода (`toOwnerId`), у которого сумма списана, тип `TRANSFER_REVERSED`; без `toOwnerId` уведомления нет. Выкатывайте notification-service раньше transfer-service: старый потребитель отправит неизвестный тип в DLT.
+- **Кому и что.** `TransferCompleted`: владельцу счёта зачисления (`toOwnerId`): «Вам поступил перевод {сумма}»; если `toOwnerId` нет (событие старого формата), этого уведомления нет. Отправителю (`initiatorId`) об успехе приходит `TRANSFER_SENT`: «Перевод {сумма} выполнен», а при ненулевой комиссии «…, комиссия {комиссия}». Если отправитель и получатель один пользователь (перевод между своими счетами), уведомление одно, как отправителю. `TransferFailed`: инициатору перевода: «Перевод {сумма} не выполнен: {причина}» (причина по-русски; незнакомый код заменяется на «банк отклонил перевод»). Суммы выводятся как в веб-клиенте: «1 234,50 ₽».
+- **Возврат.** `TransferReversed`: получателю исходного перевода (`toOwnerId`), у которого сумма списана, и отправителю (`initiatorId`), к которому вернулись деньги; оба уведомления типа `TRANSFER_REVERSED`. Без `toOwnerId` уведомление получает только отправитель. Выкатывайте notification-service раньше transfer-service: старый потребитель отправит неизвестный тип в DLT.
 - **Дубли.** На одно событие не больше одного уведомления на пользователя (успешный перевод даёт два: получателю и отправителю): `UNIQUE (source_event_id, user_id)` и `INSERT ... ON CONFLICT DO NOTHING`. Повторная доставка того же `eventId` ничего не меняет.
 - **Ошибки.** Битое или неизвестное сообщение (нет заголовка `event-type`, невалидный JSON, нет обязательных полей) сразу уходит в `transfers.events.v1.DLT`. Остальные ошибки (например, недоступна БД) повторяются: 10 повторов с паузами 1, 2, 4, 8, 16 с и пять по 30 с (всего 181 с плюс время попыток), затем сообщение тоже уходит в DLT. Пока идут повторы, партиция стоит: так сохраняется порядок событий одного перевода.
 - **Отправка.** Dispatcher раз в секунду захватывает до 100 уведомлений (`NEW`, срок которых наступил, и `SENDING` с истёкшей арендой), ставит им `SENDING` на `lease` (2 мин), вызывает `NotificationChannel` вне транзакции и записывает итог каждого: `SENT` (и `sent_at`) либо повтор. Канал по умолчанию пишет строку в лог. Доставка at-least-once: после падения посреди отправки уведомление может уйти повторно.
@@ -471,7 +473,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 
 | Переменная | По умолчанию | Что делает |
 |---|---|---|
-| `CONSUMER_ENABLED` | `true` | `false`: слушатель и создание топика DLT выключены, события остаются в Kafka и обработаются после включения |
+| `CONSUMER_ENABLED` | `true` | `false`: слушатель и создание топиков выключены, события остаются в Kafka и обработаются после включения |
 | `DISPATCH_ENABLED` | `true` | `false`: уведомления копятся в `NEW` и уйдут после включения |
 | `INTERNAL_API_TOKEN` | `internal_dev_token` | секрет заголовка `X-Internal-Token` для `/internal/**`, тот же, что у других сервисов; пустое значение останавливает старт |
 

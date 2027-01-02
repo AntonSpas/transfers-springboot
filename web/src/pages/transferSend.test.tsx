@@ -16,7 +16,7 @@ const completed = (status = 201) => jsonText(transfer('COMPLETED', ',"fee":50.00
 const wait = { timeout: 3000 };
 
 /** `send` получает номер попытки, начиная с 1. Баланс можно менять по ходу теста. */
-function backend(send: (call: number) => Response | Promise<Response>) {
+function backend(send: (call: number) => Response | Promise<Response>, name?: string) {
   let calls = 0;
   const state = { balance: '10000' };
   const mock = createMockFetch((r) => {
@@ -25,7 +25,7 @@ function backend(send: (call: number) => Response | Promise<Response>) {
       return jsonText(`[${account('rub-1', state.balance)}]`);
     }
     if (url.pathname === '/accounts/lookup') {
-      return jsonText('{"accountId":"other","currency":"RUB"}');
+      return jsonText(JSON.stringify({ accountId: 'other', currency: 'RUB', recipientName: name }));
     }
     if (url.pathname === '/transfers' && r.method === 'POST') {
       calls += 1;
@@ -226,5 +226,59 @@ describe('перевод: ошибки отправки', () => {
     const { user } = await setup(() => apiErrorResponse(status, code));
     await user.click(submit());
     expect(await screen.findByRole('alert')).toHaveTextContent(expected);
+  });
+});
+
+describe('перевод: имя на экране результата', () => {
+  async function send(response: () => Response) {
+    const user = userEvent.setup();
+    const mock = backend(response, 'Мария К.');
+    renderApp('/transfer', { fetchImpl: mock.fetchImpl });
+    await fill(user);
+    await user.click(submit());
+  }
+
+  it('выполнен: имя из ответа перевода вместе с почтой', async () => {
+    await send(() => jsonText(transfer('COMPLETED', ',"fee":0,"recipientName":"Мария С."'), 201));
+    expect(await resultOf('Перевод выполнен')).toHaveTextContent('Мария С. · maria@example.com');
+  });
+
+  it('в обработке имени в переводе ещё нет: берётся из поиска', async () => {
+    await send(() => jsonText(transfer('PENDING', ',"recipientName":null'), 202));
+    expect(await resultOf('Перевод в обработке')).toHaveTextContent('Мария К. · maria@example.com');
+  });
+});
+
+describe('перевод с главной на десктопе', () => {
+  function home(width: number) {
+    const mock = backend(() => completed());
+    renderApp('/', { fetchImpl: mock.fetchImpl, width });
+    return mock;
+  }
+
+  it('форма рядом с переводами; после отправки без «Готово», «Ещё перевод» очищает поля', async () => {
+    const user = userEvent.setup();
+    const mock = home(1280);
+    const panel = await screen.findByRole('region', { name: 'Новый перевод' });
+    expect(screen.getByRole('region', { name: 'Последние переводы' })).toBeInTheDocument();
+
+    await fill(user);
+    await user.click(submit());
+
+    expect(panel).toContainElement(
+      await screen.findByRole('heading', { name: 'Перевод выполнен' }),
+    );
+    expect(mock.posts()).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: 'Готово' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Ещё перевод' }));
+    expect(screen.getByLabelText('Почта получателя')).toHaveValue('');
+    expect(screen.getByLabelText('Сумма, ₽')).toHaveValue('');
+  });
+
+  it('на телефоне формы на главной нет', async () => {
+    home(390);
+    await screen.findByRole('region', { name: 'Последние переводы' });
+    expect(screen.queryByLabelText('Почта получателя')).not.toBeInTheDocument();
   });
 });

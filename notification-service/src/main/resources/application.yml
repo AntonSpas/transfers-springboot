@@ -26,6 +26,10 @@ spring:
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        # Топик объявляется приложением с нужным числом партиций (ConsumerTopicConfig); брокер не должен
+        # создавать его сам по запросу потребителя с одной партицией.
+        "[allow.auto.create.topics]": false
     listener:
       # Смещение коммитится после обработки каждого сообщения (после успешной транзакции БД).
       ack-mode: record
@@ -67,7 +71,7 @@ management:
 app:
   # Потребитель событий переводов (Kafka)
   consumer:
-    # Выключатель: false отключает слушатель и создание DLT-топика (сам сервис продолжает работать). По умолчанию включено.
+    # Выключатель: false отключает слушатель и создание топиков (сам сервис продолжает работать). По умолчанию включено.
     enabled: ${CONSUMER_ENABLED:true}
     # Блокирующие повторы при любой ошибке обработки, кроме дефекта самого события (тот сразу уходит в DLT).
     # Партиция на это время стоит: так сохраняется порядок событий. После исчерпания повторов сообщение уходит

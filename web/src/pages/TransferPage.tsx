@@ -1,6 +1,6 @@
 import { Button, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type SubmitEvent } from 'react';
+import { useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { accountLabels, splitMainAccount } from '../accounts/accountLabels';
 import { accountsQueryKey, accountsQueryOptions } from '../api/accounts';
@@ -12,10 +12,12 @@ import { checkAmountField } from '../lib/amountField';
 import { newIdempotencyKey } from '../lib/idempotency';
 import { currencySymbol, formatMoney, isGreaterAmount } from '../lib/money';
 import { paths } from '../routes/paths';
+import { FeeSummary } from '../transfer/FeeSummary';
 import { RecipientStatus } from '../transfer/RecipientStatus';
 import { describeTransferFailure } from '../transfer/transferErrors';
 import { TransferResult } from '../transfer/TransferResult';
 import { useRecipientLookup } from '../transfer/useRecipientLookup';
+import { useTransferFee } from '../transfer/useTransferFee';
 import classes from './TransferPage.module.css';
 import { usePageTitle } from './usePageTitle';
 
@@ -35,13 +37,26 @@ interface Attempt {
   currency: string;
 }
 
-/**
- * Новый перевод: счёт списания, почта получателя и сумма. Валюта перевода всегда равна валюте счёта списания:
- * получатель ищется по ней. Комиссию бэкенд считает при отправке, заранее она не показывается.
- * Ключ идемпотентности живёт, пока открыта страница: повтор после сбоя идёт с тем же ключом.
- */
+/** Страница «Новый перевод» (на десктопе та же форма есть и на главной). */
 export function TransferPage() {
   usePageTitle('Новый перевод');
+  return <TransferForm heading={<Title order={1}>Новый перевод</Title>} />;
+}
+
+interface TransferFormProps {
+  heading: ReactNode;
+  /** Форма в колонке на главной: занимает её ширину, поля меньше, без кнопки «Готово». */
+  embedded?: boolean;
+}
+
+/**
+ * Форма перевода: счёт списания, почта получателя и сумма. Валюта перевода всегда равна валюте счёта списания:
+ * получатель ищется по ней. Комиссию считает только бэкенд: по введённой сумме форма спрашивает у него расчёт.
+ * Ключ идемпотентности живёт, пока открыта страница: повтор после сбоя идёт с тем же ключом.
+ */
+export function TransferForm({ heading, embedded = false }: TransferFormProps) {
+  const width = embedded ? undefined : 480;
+  const gap = embedded ? 'md' : 'lg';
   const [searchParams] = useSearchParams();
   const accounts = useQuery(accountsQueryOptions);
 
@@ -56,7 +71,7 @@ export function TransferPage() {
   const queryClient = useQueryClient();
 
   const send = useMutation({
-    mutationFn: (variables: Attempt & { email: string }) =>
+    mutationFn: (variables: Attempt & { email: string; name: string | undefined }) =>
       requestTransfer({
         fromAccountId: variables.fromAccountId,
         toAccountId: variables.toAccountId,
@@ -86,6 +101,7 @@ export function TransferPage() {
   const account = list.find((a) => a.id === wanted) ?? splitMainAccount(list).main;
   const recipient = useRecipientLookup(email, account?.currency);
   const checked = checkAmountField(text);
+  const fee = useTransferFee(account?.id, checked.amount);
 
   function changed() {
     setErrors({});
@@ -119,6 +135,9 @@ export function TransferPage() {
     } else if (!isRetry && isGreaterAmount(checked.amount, account.balance)) {
       // При повторе не проверяем: если первый запрос всё же прошёл, баланс уже уменьшен.
       next.amount = 'На счёте недостаточно денег';
+    } else if (!isRetry && fee.kind === 'ready' && isGreaterAmount(fee.total, account.balance)) {
+      // Расчёт ещё не пришёл или не удался: не задерживаем, баланс всё равно проверит сервер.
+      next.amount = 'На счёте не хватает денег на сумму и комиссию';
     }
     setErrors(next);
     setFailure(undefined);
@@ -136,14 +155,16 @@ export function TransferPage() {
         };
     attempt.current = current;
     inFlight.current = true;
-    send.mutate({ ...current, email: email.trim().toLowerCase() });
+    send.mutate({
+      ...current,
+      email: email.trim().toLowerCase(),
+      name: recipient.kind === 'found' ? recipient.name : undefined,
+    });
   }
-
-  const heading = <Title order={1}>Новый перевод</Title>;
 
   if (accounts.isPending) {
     return (
-      <Stack gap="lg" maw={480}>
+      <Stack gap={gap} maw={width}>
         {heading}
         <div role="status" aria-label="Загрузка счетов" className={classes.skeleton} />
       </Stack>
@@ -154,7 +175,7 @@ export function TransferPage() {
   // account-service лежит) не должен убирать экран результата и останавливать опрос статуса.
   if (accounts.isLoadingError) {
     return (
-      <Stack gap="lg" maw={480}>
+      <Stack gap={gap} maw={width}>
         {heading}
         <div role="alert" className={classes.banner}>
           <p>{describeApiError(accounts.error)}</p>
@@ -173,11 +194,13 @@ export function TransferPage() {
 
   if (send.isSuccess) {
     return (
-      <Stack gap="lg" maw={480}>
+      <Stack gap={gap} maw={width}>
         {heading}
         <TransferResult
           transfer={send.data}
           email={send.variables.email}
+          name={send.variables.name}
+          showDone={!embedded}
           onAgain={(status) => {
             // После отказа форма остаётся заполненной: исправить сумму и отправить заново.
             if (status !== 'FAILED') {
@@ -194,7 +217,7 @@ export function TransferPage() {
 
   if (account === undefined) {
     return (
-      <Stack gap="lg" maw={480}>
+      <Stack gap={gap} maw={width}>
         {heading}
         <Text c="dimmed">У вас пока нет счетов. Откройте счёт и пополните его.</Text>
         <Button component={Link} to={paths.newAccount} size="lg">
@@ -210,7 +233,7 @@ export function TransferPage() {
       : `Отправить ${formatMoney(checked.amount, account.currency)}`;
 
   return (
-    <Stack gap="lg" maw={480}>
+    <Stack gap={gap} maw={width}>
       {heading}
       <form className={classes.form} onSubmit={handleSubmit} noValidate>
         {failure !== undefined ? (
@@ -259,8 +282,8 @@ export function TransferPage() {
             inputMode="decimal"
             autoComplete="off"
             placeholder="0,00"
-            size="xl"
-            classNames={{ input: classes.amountInput }}
+            size={embedded ? 'md' : 'xl'}
+            classNames={embedded ? undefined : { input: classes.amountInput }}
             value={text}
             error={errors.amount}
             onChange={(event) => {
@@ -270,11 +293,11 @@ export function TransferPage() {
           />
         </fieldset>
 
-        <p className={classes.fee}>Комиссия рассчитывается при отправке.</p>
+        <FeeSummary state={fee} currency={account.currency} />
 
         <Button
           type="submit"
-          size="xl"
+          size={embedded ? 'md' : 'xl'}
           loading={send.isPending}
           disabled={recipient.kind === 'rate-limited'}
         >

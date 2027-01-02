@@ -125,7 +125,7 @@ describe('главная: счета', () => {
 
   it('телефон: приветствие и аватар-ссылка на профиль; десктоп: кнопки в шапке', async () => {
     const mock = backend(threeAccounts);
-    const { unmount } = renderApp('/', { fetchImpl: mock.fetchImpl, email: 'anna@example.com' });
+    const { unmount } = renderApp('/', { fetchImpl: mock.fetchImpl });
     await screen.findByRole('region', { name: 'Счёт: Рубли' });
     expect(screen.getByText('Ваши счета')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Профиль' })).toHaveAttribute('href', '/profile');

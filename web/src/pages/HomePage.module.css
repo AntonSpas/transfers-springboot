@@ -15,6 +15,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--app-text-secondary);
   font-size: 0.875rem;
 }
@@ -63,12 +65,37 @@
 
 @media (min-width: 1024px) {
   .cards {
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    /* auto-fit: пустые колонки схлопываются, и ряд счетов занимает всю ширину блоков под ним. */
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 16px;
   }
 
   .mainCell {
     grid-column: span 2;
+  }
+}
+
+.columns {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.panel {
+  box-sizing: border-box;
+  padding: 20px;
+  border: 1px solid var(--app-border);
+  border-radius: 20px;
+  background-color: var(--app-surface);
+}
+
+/* Уже 1280 px форма остаётся под переводами: таблице не хватает места рядом. */
+@media (min-width: 1280px) {
+  .columns[data-panel] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: start;
   }
 }
 

@@ -127,7 +127,8 @@ class JwtAuthenticationTest extends IntegrationTestBase {
     void authEndpoints_ignoreStaleOrBrokenAuthorizationHeader() throws Exception {
         // После истечения access-токена клиент входит заново; старый заголовок не должен мешать.
         String email = "stale-" + UUID.randomUUID() + "@test.local";
-        String json = objectMapper.writeValueAsString(Map.of("email", email, "password", PASSWORD));
+        String json = objectMapper.writeValueAsString(Map.of("email", email, "password", PASSWORD,
+                        "firstName", "Анна", "lastName", "Петрова"));
 
         JsonNode registered = body(mockMvc.perform(post("/auth/register")
                         .header(AUTHORIZATION, "Bearer garbage")

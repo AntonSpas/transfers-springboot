@@ -88,6 +88,17 @@ public class Transfer implements Persistable<UUID> {
     @Column(name = "to_owner_id")
     private UUID toOwnerId;
 
+    /** Сокращённые имена сторон («Анна П.») или {@code null}. В логи, диагностику и события не выводятся. */
+    @Column(name = "from_owner_name", length = 60)
+    private String fromOwnerName;
+
+    @Column(name = "to_owner_name", length = 60)
+    private String toOwnerName;
+
+    /** До какого момента перевод можно вернуть (посчитал account-service); {@code null}, если не проведён. */
+    @Column(name = "reversible_until")
+    private Instant reversibleUntil;
+
     /** Когда перевод возвращён; заполнено ровно у {@code REVERSED}. */
     @Column(name = "reversed_at")
     private Instant reversedAt;
@@ -167,6 +178,17 @@ public class Transfer implements Persistable<UUID> {
      * @param toOwnerId владелец счёта зачисления; {@code null} допустим (ответ без владельца не должен ломать перевод)
      */
     public boolean complete(Instant now, BigDecimal fee, UUID toOwnerId) {
+        return complete(now, fee, toOwnerId, null, null);
+    }
+
+    /** То же с сокращёнными именами сторон из ответа account-service. */
+    public boolean complete(Instant now, BigDecimal fee, UUID toOwnerId, String fromOwnerName, String toOwnerName) {
+        return complete(now, fee, toOwnerId, fromOwnerName, toOwnerName, null);
+    }
+
+    /** То же со сроком возврата из ответа account-service. */
+    public boolean complete(Instant now, BigDecimal fee, UUID toOwnerId, String fromOwnerName, String toOwnerName,
+                            Instant reversibleUntil) {
         require(now, "now");
         require(fee, "fee");
         if (fee.signum() < 0) {
@@ -178,6 +200,9 @@ public class Transfer implements Persistable<UUID> {
         status = TransferStatus.COMPLETED;
         this.fee = fee;
         this.toOwnerId = toOwnerId;
+        this.fromOwnerName = fromOwnerName;
+        this.toOwnerName = toOwnerName;
+        this.reversibleUntil = reversibleUntil;
         updatedAt = now;
         return true;
     }
@@ -187,6 +212,11 @@ public class Transfer implements Persistable<UUID> {
      * (статус и причина не меняются). Причина обязательна всегда: её отсутствие это ошибка вызывающего кода.
      */
     public boolean fail(String reason, Instant now) {
+        return fail(reason, now, null);
+    }
+
+    /** То же с сокращённым именем получателя, если account-service прислал его вместе с отказом. */
+    public boolean fail(String reason, Instant now, String toOwnerName) {
         if (reason == null || reason.isBlank() || reason.length() > MAX_REASON_LENGTH) {
             throw new IllegalArgumentException("reason must be 1.." + MAX_REASON_LENGTH + " characters");
         }
@@ -196,6 +226,7 @@ public class Transfer implements Persistable<UUID> {
         }
         status = TransferStatus.FAILED;
         failureReason = reason;
+        this.toOwnerName = toOwnerName;
         updatedAt = now;
         return true;
     }
@@ -277,6 +308,18 @@ public class Transfer implements Persistable<UUID> {
 
     public UUID getToOwnerId() {
         return toOwnerId;
+    }
+
+    public String getFromOwnerName() {
+        return fromOwnerName;
+    }
+
+    public String getToOwnerName() {
+        return toOwnerName;
+    }
+
+    public Instant getReversibleUntil() {
+        return reversibleUntil;
     }
 
     public String getIdempotencyKey() {

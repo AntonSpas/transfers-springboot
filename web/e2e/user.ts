@@ -21,12 +21,18 @@ export async function openSection(page: Page, name: 'Главная' | 'Пере
 }
 
 /** Новый пользователь в отдельном контексте браузера (свои cookie, как на другом устройстве). */
-export async function registerUser(browser: Browser, role: string): Promise<User> {
+export async function registerUser(
+  browser: Browser,
+  role: string,
+  firstName = 'Анна',
+): Promise<User> {
   const context = await browser.newContext();
   const page = await context.newPage();
   // Адрес каждый раз новый: тесты можно повторять, не очищая базу.
   const email = `e2e-${role}-${randomUUID().slice(0, 8)}@example.test`;
   await page.goto('/register');
+  await page.getByLabel('Имя').fill(firstName);
+  await page.getByLabel('Фамилия').fill('Тестова');
   await page.getByLabel('Почта').fill(email);
   await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
@@ -63,9 +69,12 @@ export async function deposit(page: Page, amount: string) {
 /** Перевод по почте получателя до экрана «Перевод выполнен». */
 export async function sendTransfer(page: Page, email: string, amount: string) {
   await openSection(page, 'Перевод');
+  // На десктоп-главной есть такая же форма: без ожидания поля заполнились бы в ней до смены страницы.
+  await expect(page.getByRole('heading', { level: 1, name: 'Новый перевод' })).toBeVisible();
   await page.getByLabel('Почта получателя').fill(email);
   await expect(page.getByText('Счёт найден')).toBeVisible();
   await page.getByLabel('Сумма, ₽').fill(amount);
+  await expect(page.getByRole('status', { name: 'Расчёт комиссии' })).toContainText('Спишется');
   await page.getByRole('button', { name: /^Отправить/ }).click();
   await expect(page.getByRole('heading', { name: 'Перевод выполнен' })).toBeVisible();
 }

@@ -13,9 +13,13 @@ export interface ApiFetchOptions {
   onUnauthorized?: (usedToken: string | undefined) => Promise<boolean>;
 }
 
-/** Запросы входа, регистрации, обновления и выхода идут по cookie и без access-токена. */
+/**
+ * Запросы входа, регистрации, обновления и выхода идут по cookie и без access-токена.
+ * Профиль `/auth/me` обычный защищённый запрос: лежит под тем же префиксом, но токен ему нужен.
+ */
 function needsToken(url: string): boolean {
-  return !new URL(url).pathname.startsWith('/auth/');
+  const { pathname } = new URL(url);
+  return pathname === '/auth/me' || !pathname.startsWith('/auth/');
 }
 
 function isAbort(error: unknown): boolean {
@@ -43,7 +47,7 @@ async function moneyAsStrings(response: Response): Promise<Response> {
 
 /**
  * Единственная функция, через которую уходят запросы к API. Она:
- *  - добавляет `Authorization: Bearer` (кроме /auth/*) и `Accept: application/json`
+ *  - добавляет `Authorization: Bearer` (кроме /auth/*, но `/auth/me` с токеном) и `Accept: application/json`
  *    (по Accept прокси Vite отличает запрос данных от перехода по адресу страницы);
  *  - превращает ответы с ошибкой в ApiError, а сетевой сбой в NetworkError (отмену запроса не трогает);
  *  - отдаёт деньги строками.

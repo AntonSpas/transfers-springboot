@@ -1,7 +1,9 @@
 package io.moneyflow.account.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,7 +13,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -23,6 +28,9 @@ class AuthApiTest extends IntegrationTestBase {
 
     @Autowired
     private JwtDecoder jwtDecoder;
+
+    @Autowired
+    private AuthService authService;
 
     private static String uniqueEmail() {
         return "auth-" + UUID.randomUUID() + "@test.local";
@@ -38,7 +46,7 @@ class AuthApiTest extends IntegrationTestBase {
 
     private ResultActions call(String path, String email, String password) throws Exception {
         return mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))));
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password, "firstName", "Анна", "lastName", "Петрова"))));
     }
 
     // ---- регистрация ----------------------------------------------------------------------------------------
@@ -59,6 +67,8 @@ class AuthApiTest extends IntegrationTestBase {
 
         User saved = users.findById(userId).orElseThrow();
         assertThat(saved.getEmail()).isEqualTo(email);
+        assertThat(saved.getFirstName()).isEqualTo("Анна");
+        assertThat(saved.getLastName()).isEqualTo("Петрова");
         assertThat(saved.getPasswordHash()).startsWith("$2").isNotEqualTo(PASSWORD);
     }
 
@@ -140,6 +150,75 @@ class AuthApiTest extends IntegrationTestBase {
     @Test
     void register_missingFields_returns400() throws Exception {
         mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+
+    // ---- имя и профиль ----------------------------------------------------------------------------------------
+
+    private ResultActions registerNamed(String email, String firstName, String lastName) throws Exception {
+        return mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "email", email, "password", PASSWORD, "firstName", firstName, "lastName", lastName))));
+    }
+
+    private static String bearer(JsonNode registered) {
+        return "Bearer " + registered.get("accessToken").asText();
+    }
+
+    @Test
+    void me_returnsProfileWithNormalizedName() throws Exception {
+        String email = uniqueEmail();
+        JsonNode registered = body(registerNamed(email, "  Jean-Luc ", "O\u2019Neil").andExpect(status().isCreated()));
+
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, bearer(registered)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.userId").value(registered.get("userId").asText()))
+                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.firstName").value("Jean-Luc"))
+                .andExpect(jsonPath("$.lastName").value("O'Neil"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+    }
+
+    @Test
+    void me_userRegisteredBeforeNames_returnsNulls() throws Exception {
+        User legacy = users.saveAndFlush(new User(uniqueEmail(), "not-a-real-hash"));
+        MeResponse me = authService.me(legacy.getId());
+
+        assertThat(me.firstName()).isNull();
+        assertThat(me.lastName()).isNull();
+    }
+
+    @Test
+    void me_withoutToken_returns401() throws Exception {
+        mockMvc.perform(get("/auth/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "A", "Anna1", "Анna", "Anna-", "-Анна", "Анна  Мария", "<b>Anna</b>",
+            "Abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxy"})
+    void register_invalidFirstName_returns400(String firstName) throws Exception {
+        registerNamed(uniqueEmail(), firstName, "Petrova")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.violations[0].field").value("firstName"));
+    }
+
+    @Test
+    void register_namesInDifferentAlphabets_returns400() throws Exception {
+        registerNamed(uniqueEmail(), "Анна", "Petrova")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_NAME"));
+    }
+
+    @Test
+    void register_withoutNames_returns400() throws Exception {
+        mockMvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                Map.of("email", uniqueEmail(), "password", PASSWORD))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }

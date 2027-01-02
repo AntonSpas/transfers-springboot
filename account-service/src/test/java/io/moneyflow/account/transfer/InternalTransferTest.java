@@ -1,5 +1,6 @@
 package io.moneyflow.account.transfer;
 
+import io.moneyflow.account.auth.User;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.moneyflow.account.support.IntegrationTestBase;
 import org.junit.jupiter.api.Test;
@@ -85,6 +86,19 @@ class InternalTransferTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.toAccountId").value(to.toString()))
                 .andExpect(jsonPath("$.fromOwnerId").value(ownerOf(from).toString()))
                 .andExpect(jsonPath("$.toOwnerId").value(ownerOf(to).toString()));
+    }
+
+    /** Срок возврата считает account-service по своей настройке: 24 часа от проводки списания. */
+    @Test
+    void transfer_returnsReversalDeadline() throws Exception {
+        UUID from = newAccount("RUB", "100");
+        UUID to = newAccount("RUB", "0");
+
+        var response = body(transfer(UUID.randomUUID(), from, to, "10", "RUB").andExpect(status().isCreated()));
+
+        java.time.Instant debitedAt = java.time.Instant.parse(response.path("debit").path("createdAt").asText());
+        java.time.Instant until = java.time.Instant.parse(response.path("reversibleUntil").asText());
+        assertThat(until).isEqualTo(debitedAt.plus(java.time.Duration.ofHours(24)));
     }
 
     @Test
@@ -419,5 +433,37 @@ class InternalTransferTest extends IntegrationTestBase {
         assertThat(statuses.stream().filter(s -> s == 403).count()).isEqualTo(10);
         assertThat(balanceOf(from)).isEqualByComparingTo("50");
         assertThat(balanceOf(to)).isEqualByComparingTo("50");
+    }
+
+    @Test
+    void transfer_response_containsShortenedNamesOfBothOwners() throws Exception {
+        UUID from = newAccount(namedUser("Борис", "Смирнов"), "RUB", "100");
+        UUID to = newAccount(namedUser("Анна", "Петрова"), "RUB", "0");
+
+        JsonNode json = utf8Body(transfer(UUID.randomUUID(), from, to, "10", "RUB").andExpect(status().isCreated()));
+
+        assertThat(json.path("fromOwnerName").asText()).isEqualTo("Борис С.");
+        assertThat(json.path("toOwnerName").asText()).isEqualTo("Анна П.");
+    }
+
+    @Test
+    void transfer_insufficientFunds_returnsRecipientName() throws Exception {
+        UUID from = newAccount("RUB", "10");
+        UUID to = newAccount(namedUser("Анна", "Петрова"), "RUB", "0");
+
+        JsonNode json = utf8Body(transfer(UUID.randomUUID(), from, to, "10.01", "RUB")
+                .andExpect(status().isUnprocessableEntity()));
+
+        assertThat(json.path("code").asText()).isEqualTo("INSUFFICIENT_FUNDS");
+        assertThat(json.path("toOwnerName").asText()).isEqualTo("Анна П.");
+    }
+
+    private JsonNode utf8Body(ResultActions result) throws Exception {
+        return objectMapper.readTree(result.andReturn().getResponse().getContentAsByteArray());
+    }
+
+    private UUID namedUser(String firstName, String lastName) {
+        String email = "named-" + UUID.randomUUID() + "@example.com";
+        return users.saveAndFlush(new User(email, "not-a-real-hash", firstName, lastName)).getId();
     }
 }

@@ -2,6 +2,7 @@ import { Button, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { describeApiError } from '../api/errorMessages';
+import { liveRefresh } from '../api/liveRefresh';
 import { transfersQueryOptions } from '../api/transfers';
 import { useIsDesktop } from '../layout/useIsDesktop';
 import { paths } from '../routes/paths';
@@ -13,15 +14,16 @@ export const RECENT_TRANSFERS = 5;
 /** Блок на главной: последние переводы и ссылка на весь список. */
 export function RecentTransfers({ ownIds }: { ownIds: ReadonlySet<string> }) {
   const isDesktop = useIsDesktop();
-  const recent = useQuery(
-    transfersQueryOptions({
+  const recent = useQuery({
+    ...transfersQueryOptions({
       direction: 'all',
       status: undefined,
       days: undefined,
       page: 0,
       size: RECENT_TRANSFERS,
     }),
-  );
+    ...liveRefresh,
+  });
 
   let body;
   if (recent.isPending) {

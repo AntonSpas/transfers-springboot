@@ -56,4 +56,30 @@ class TransferListItemTest {
         assertThat(TransferListDirection.parse("Outgoing")).isEqualTo(TransferListDirection.OUTGOING);
         assertThatThrownBy(() -> TransferListDirection.parse("x")).isInstanceOf(InvalidListParameterException.class);
     }
+
+    @Test
+    void bothRolesSeeStoredNames() {
+        Transfer t = completed();
+        Transfer named = Transfer.createPending(UUID.randomUUID(), "key-" + UUID.randomUUID(), UUID.randomUUID(),
+                t.getFromAccountId(), t.getToAccountId(), t.getAmount(), t.getCurrency(), T0);
+        named.complete(T0.plusSeconds(1), new BigDecimal("0.11"), UUID.randomUUID(), "Борис С.", "Анна П.");
+
+        for (TransferDirection direction : TransferDirection.values()) {
+            TransferListItem item = TransferListItem.from(named, direction);
+            assertThat(item.senderName()).isEqualTo("Борис С.");
+            assertThat(item.recipientName()).isEqualTo("Анна П.");
+        }
+        assertThat(TransferListItem.from(named, TransferDirection.INCOMING).toString()).doesNotContain("Анна");
+    }
+
+    @Test
+    void reversalDeadlineIsForSenderOnly() {
+        Instant until = T0.plusSeconds(3600);
+        Transfer t = Transfer.createPending(UUID.randomUUID(), "key-" + UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("1"), "USD", T0);
+        t.complete(T0.plusSeconds(1), BigDecimal.ZERO, UUID.randomUUID(), null, null, until);
+
+        assertThat(TransferListItem.from(t, TransferDirection.OUTGOING).reversibleUntil()).isEqualTo(until);
+        assertThat(TransferListItem.from(t, TransferDirection.INCOMING).reversibleUntil()).isNull();
+    }
 }

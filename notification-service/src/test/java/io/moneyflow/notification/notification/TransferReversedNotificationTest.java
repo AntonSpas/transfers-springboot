@@ -19,8 +19,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
-/** Возврат перевода на настоящем PostgreSQL: получатель, текст, дедупликация, миграция V3 и путь через слушатель. */
+/** Возврат перевода на настоящем PostgreSQL: получатель и отправитель, тексты, дедупликация, миграция V3 и путь через слушатель. */
 class TransferReversedNotificationTest extends IntegrationTestBase {
 
     @Autowired
@@ -44,7 +45,7 @@ class TransferReversedNotificationTest extends IntegrationTestBase {
     }
 
     @Test
-    void reversedEventNotifiesTheRecipientOfTheOriginalTransfer() {
+    void reversedEventNotifiesBothTheRecipientAndTheSender() {
         UUID eventId = UUID.randomUUID();
         UUID initiator = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
@@ -52,12 +53,24 @@ class TransferReversedNotificationTest extends IntegrationTestBase {
         Outcome outcome = service.handle(TestEvents.reversed(eventId, initiator, recipient));
 
         assertThat(outcome).isEqualTo(Outcome.CREATED);
-        assertThat(count()).isEqualTo(1);
-        Notification n = repository.findBySourceEventId(eventId).getFirst();
-        assertThat(n.getUserId()).as("получатель, а не инициатор возврата").isEqualTo(recipient);
-        assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_REVERSED);
-        assertThat(n.getMessage()).isEqualTo(TestEvents.REVERSED_MESSAGE);
-        assertThat(n.getStatus()).isEqualTo(NotificationStatus.NEW);
+        assertThat(repository.findBySourceEventId(eventId))
+                .extracting(Notification::getUserId, Notification::getType, Notification::getMessage,
+                        Notification::getStatus)
+                .containsExactlyInAnyOrder(
+                        tuple(recipient, NotificationType.TRANSFER_REVERSED, TestEvents.REVERSED_MESSAGE,
+                                NotificationStatus.NEW),
+                        tuple(initiator, NotificationType.TRANSFER_REVERSED, TestEvents.RETURNED_MESSAGE,
+                                NotificationStatus.NEW));
+    }
+
+    @Test
+    void reversalOfTransferBetweenOwnAccountsGivesOneNotification() {
+        UUID owner = UUID.randomUUID();
+
+        service.handle(TestEvents.reversed(UUID.randomUUID(), owner, owner));
+
+        assertThat(jdbc.queryForList("SELECT message FROM notifications", String.class))
+                .containsExactly(TestEvents.RETURNED_MESSAGE);
     }
 
     @Test
@@ -67,15 +80,15 @@ class TransferReversedNotificationTest extends IntegrationTestBase {
         assertThat(service.handle(event)).isEqualTo(Outcome.CREATED);
         assertThat(service.handle(event)).isEqualTo(Outcome.DUPLICATE);
 
-        assertThat(count()).isEqualTo(1);
+        assertThat(count()).isEqualTo(2);
     }
 
     @Test
-    void eventWithoutRecipientCreatesNothing() {
+    void eventWithoutRecipientNotifiesOnlyTheSender() {
         Outcome outcome = service.handle(TestEvents.reversed(UUID.randomUUID(), UUID.randomUUID(), null));
 
-        assertThat(outcome).isEqualTo(Outcome.NO_RECIPIENT);
-        assertThat(count()).isZero();
+        assertThat(outcome).isEqualTo(Outcome.CREATED);
+        assertThat(count()).isEqualTo(1);
     }
 
     @Test
@@ -94,9 +107,9 @@ class TransferReversedNotificationTest extends IntegrationTestBase {
         service.handle(TestEvents.completed(UUID.randomUUID(), UUID.randomUUID(), recipient));
         service.handle(TestEvents.reversed(UUID.randomUUID(), UUID.randomUUID(), recipient));
 
-        assertThat(count()).isEqualTo(3);
+        assertThat(count()).isEqualTo(4);
         assertThat(jdbc.queryForList("SELECT type FROM notifications ORDER BY type", String.class))
-                .containsExactly("TRANSFER_COMPLETED", "TRANSFER_REVERSED", "TRANSFER_SENT");
+                .containsExactly("TRANSFER_COMPLETED", "TRANSFER_REVERSED", "TRANSFER_REVERSED", "TRANSFER_SENT");
     }
 
     @Test
@@ -109,9 +122,9 @@ class TransferReversedNotificationTest extends IntegrationTestBase {
         listener.onMessage(TestEvents.record(EventTypes.TRANSFER_REVERSED, event.transferId().toString(),
                 objectMapper.writeValueAsString(event)));
 
-        assertThat(count()).isEqualTo(1);
-        assertThat(repository.findBySourceEventId(event.eventId()).getFirst().getUserId())
-                .isEqualTo(event.toOwnerId());
+        assertThat(repository.findBySourceEventId(event.eventId()))
+                .extracting(Notification::getUserId)
+                .containsExactlyInAnyOrder(event.toOwnerId(), event.initiatorId());
     }
 
     @Test

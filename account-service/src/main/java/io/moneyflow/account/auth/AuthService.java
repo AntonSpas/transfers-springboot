@@ -33,21 +33,30 @@ public class AuthService {
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    public AuthSession register(String email, String password) {
+    public AuthSession register(String email, String password, String firstName, String lastName) {
         if (!fitsBcrypt(password)) {
             throw new InvalidPasswordException("Password must be at most " + BCRYPT_MAX_BYTES + " bytes in UTF-8");
+        }
+        if (!PersonName.sameAlphabet(firstName, lastName)) {
+            throw new InvalidNameException("First and last name must use the same alphabet");
         }
         if (users.existsByEmail(email)) {
             throw new EmailAlreadyRegisteredException();
         }
         User user;
         try {
-            user = users.saveAndFlush(new User(email, passwordEncoder.encode(password)));
+            user = users.saveAndFlush(new User(email, passwordEncoder.encode(password), firstName, lastName));
         } catch (DataIntegrityViolationException e) {
             // гонка: параллельная регистрация того же email проскочила проверку, но не уникальный индекс
             throw new EmailAlreadyRegisteredException();
         }
         return session(user);
+    }
+
+    /** Профиль владельца access-токена. Пользователя с таким id нет: токен больше никого не представляет. */
+    public MeResponse me(UUID userId) {
+        User user = users.findById(userId).orElseThrow(AuthenticationRequiredException::new);
+        return new MeResponse(user.getId(), user.getEmail(), user.getFirstName(), user.getLastName());
     }
 
     public AuthSession login(String email, String password) {

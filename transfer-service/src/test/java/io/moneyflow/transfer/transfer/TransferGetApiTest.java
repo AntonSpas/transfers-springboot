@@ -168,4 +168,36 @@ class TransferGetApiTest extends IntegrationTestBase {
         assertThat(accountMock.requests()).isEmpty();
         accountMock.verify();
     }
+
+    @Test
+    void completedTransferShowsStoredNames() throws Exception {
+        Transfer done = newTransfer();
+        done.complete(Instant.now(), BigDecimal.ZERO, UUID.randomUUID(), "Boris S.", "Anna P.");
+        repository.saveAndFlush(done);
+
+        getAs(bearer(owner), done.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.senderName").value("Boris S."))
+                .andExpect(jsonPath("$.recipientName").value("Anna P."));
+    }
+
+    @Test
+    void reversalDeadlineIsShownOnlyWhileCompleted() throws Exception {
+        Transfer done = newTransfer();
+        Instant until = Instant.parse("2027-01-01T10:00:00Z");
+        done.complete(Instant.now(), BigDecimal.ZERO, UUID.randomUUID(), null, null, until);
+        repository.saveAndFlush(done);
+
+        getAs(bearer(owner), done.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reversibleUntil").value("2027-01-01T10:00:00Z"));
+
+        Transfer stored = repository.findById(done.getId()).orElseThrow();
+        stored.reverse(Instant.now());
+        repository.saveAndFlush(stored);
+
+        getAs(bearer(owner), done.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reversibleUntil").value(org.hamcrest.Matchers.nullValue()));
+    }
 }

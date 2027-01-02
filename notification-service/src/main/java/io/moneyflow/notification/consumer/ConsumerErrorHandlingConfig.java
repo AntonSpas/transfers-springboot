@@ -30,7 +30,7 @@ public class ConsumerErrorHandlingConfig {
     static final String DLT_TOPIC = Topics.TRANSFER_EVENTS + ".DLT";
 
     /** Столько же партиций, сколько у основного топика: сообщение уходит в DLT в ту же партицию. */
-    static final int DLT_PARTITIONS = 3;
+    static final int DLT_PARTITIONS = Topics.TRANSFER_EVENTS_PARTITIONS;
     static final int DLT_REPLICAS = 1;
 
     @Bean

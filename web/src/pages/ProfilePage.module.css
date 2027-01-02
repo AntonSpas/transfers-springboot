@@ -48,10 +48,16 @@
   min-width: 0;
 }
 
-.email {
-  overflow: hidden;
+.name {
+  overflow-wrap: anywhere;
   font-size: 1rem;
   font-weight: 600;
+}
+
+.email {
+  overflow: hidden;
+  color: var(--app-text-secondary);
+  font-size: 0.875rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -4,15 +4,17 @@ import { formatDay, formatTime } from '../lib/dates';
 import { transferDetailsPath } from '../routes/paths';
 import { shortFailureReason } from '../transfer/transferErrors';
 import classes from './TransferList.module.css';
-import { STATUS_LABELS, transferAmount, transferTitle } from './transferRows';
+import { isNamedIncoming, STATUS_LABELS, transferAmount, transferTitle } from './transferRows';
 
 interface TransferListProps {
   items: readonly TransferListItem[];
   ownIds: ReadonlySet<string>;
 }
 
-const when = (item: TransferListItem) =>
-  `${formatDay(item.createdAt)}, ${formatTime(item.createdAt)}`;
+function when(item: TransferListItem, ownIds: ReadonlySet<string>): string {
+  const date = `${formatDay(item.createdAt)}, ${formatTime(item.createdAt)}`;
+  return isNamedIncoming(item, ownIds) ? `Входящий · ${date}` : date;
+}
 
 function Badge({ status }: { status: TransferListItem['status'] }) {
   return (
@@ -63,7 +65,7 @@ export function TransferCards({ items, ownIds }: TransferListProps) {
         <li key={item.id} className={classes.card}>
           <span className={classes.text}>
             <Name item={item} ownIds={ownIds} />
-            <span className={classes.date}>{when(item)}</span>
+            <span className={classes.date}>{when(item, ownIds)}</span>
             <Reason item={item} />
             <Badge status={item.status} />
           </span>
@@ -98,7 +100,7 @@ export function TransferTable({ items, ownIds }: TransferListProps) {
                   <Reason item={item} />
                 </span>
               </td>
-              <td className={classes.date}>{when(item)}</td>
+              <td className={classes.date}>{when(item, ownIds)}</td>
               <td>
                 <Badge status={item.status} />
               </td>

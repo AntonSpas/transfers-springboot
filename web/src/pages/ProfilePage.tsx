@@ -2,6 +2,7 @@ import { Button, Stack, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate } from 'react-router';
 import { accountsQueryOptions } from '../api/accounts';
+import { useProfile } from '../api/profile';
 import { useSession } from '../auth/useSession';
 import { Chevron } from '../layout/Chevron';
 import { useIsDesktop } from '../layout/useIsDesktop';
@@ -13,11 +14,12 @@ import { usePageTitle } from './usePageTitle';
 
 const ACCOUNT_FORMS = ['счёт', 'счёта', 'счетов'] as const;
 
-/** Профиль (телефон и планшет): почта и число счетов, тема, выход. На десктопе страницы нет. */
+/** Профиль (телефон и планшет): имя, почта и число счетов, тема, выход. На десктопе страницы нет. */
 export function ProfilePage() {
   usePageTitle('Профиль');
   const isDesktop = useIsDesktop();
-  const { email, signOut } = useSession();
+  const { signOut } = useSession();
+  const { email, fullName } = useProfile();
   const accounts = useQuery(accountsQueryOptions);
 
   // На десктопе отдельной страницы профиля нет: тема и пользователь уже в боковом меню.
@@ -25,7 +27,7 @@ export function ProfilePage() {
     return <Navigate to={paths.home} replace />;
   }
 
-  const title = email ?? 'Пользователь';
+  const title = fullName ?? email ?? 'Пользователь';
   const count = accounts.data?.length;
 
   return (
@@ -42,7 +44,10 @@ export function ProfilePage() {
           {title.charAt(0).toUpperCase()}
         </span>
         <span className={classes.who}>
-          <span className={classes.email}>{title}</span>
+          <span className={classes.name}>{title}</span>
+          {fullName === undefined || email === undefined ? null : (
+            <span className={classes.email}>{email}</span>
+          )}
           {count === undefined ? null : (
             <span className={classes.count}>
               {String(count)} {plural(count, ACCOUNT_FORMS)}

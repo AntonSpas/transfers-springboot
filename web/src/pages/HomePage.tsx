@@ -5,11 +5,13 @@ import { accountsQueryOptions } from '../api/accounts';
 import { describeApiError } from '../api/errorMessages';
 import { AccountCard } from '../accounts/AccountCard';
 import { accountLabels, splitMainAccount } from '../accounts/accountLabels';
-import { useSession } from '../auth/useSession';
+import { useProfile } from '../api/profile';
 import { RecentTransfers } from '../history/RecentTransfers';
 import { useIsDesktop } from '../layout/useIsDesktop';
 import { paths } from '../routes/paths';
+import { liveRefresh } from '../api/liveRefresh';
 import classes from './HomePage.module.css';
+import { TransferForm } from './TransferPage';
 import { usePageTitle } from './usePageTitle';
 
 function greeting(now: Date): string {
@@ -36,12 +38,12 @@ function AccountsSkeleton() {
   );
 }
 
-/** Главная: счета пользователя и последние переводы. */
+/** Главная: счета и последние переводы, на десктопе ещё и форма перевода справа. */
 export function HomePage() {
   usePageTitle('Главная');
   const isDesktop = useIsDesktop();
-  const { email } = useSession();
-  const accounts = useQuery(accountsQueryOptions);
+  const { email, firstName } = useProfile();
+  const accounts = useQuery({ ...accountsQueryOptions, ...liveRefresh });
 
   const list = accounts.data ?? [];
   const labels = accountLabels(list);
@@ -63,14 +65,19 @@ export function HomePage() {
     <div className={classes.headerMobile}>
       <VisuallyHidden component="h1">Главная</VisuallyHidden>
       <div className={classes.greeting}>
-        <span>{greeting(new Date())}</span>
+        <span>
+          {greeting(new Date())}
+          {firstName === undefined ? null : `, ${firstName}`}
+        </span>
         <span className={classes.sub}>Ваши счета</span>
       </div>
       <Link to={paths.profile} className={classes.avatar} aria-label="Профиль">
-        {(email ?? 'Профиль').charAt(0).toUpperCase()}
+        {(firstName ?? email ?? 'Профиль').charAt(0).toUpperCase()}
       </Link>
     </div>
   );
+
+  const showPanel = isDesktop && main !== undefined;
 
   let body;
   if (accounts.isPending) {
@@ -139,7 +146,21 @@ export function HomePage() {
       {header}
       {body}
       {main !== undefined || accounts.isLoadingError ? (
-        <RecentTransfers ownIds={new Set(list.map((a) => a.id))} />
+        <div className={classes.columns} data-panel={showPanel || undefined}>
+          <RecentTransfers ownIds={new Set(list.map((a) => a.id))} />
+          {showPanel ? (
+            <section className={classes.panel} aria-labelledby="home-transfer">
+              <TransferForm
+                embedded
+                heading={
+                  <Title order={2} size="h4" id="home-transfer">
+                    Новый перевод
+                  </Title>
+                }
+              />
+            </section>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

@@ -48,7 +48,7 @@ test('страницы входа на всех ширинах и в обеих 
 });
 
 test('страницы с данными на всех ширинах и в обеих темах', async ({ browser }, testInfo) => {
-  const recipient = await registerUser(browser, 'layout-to');
+  const recipient = await registerUser(browser, 'layout-to', 'Борис');
   await openRubAccount(recipient.page);
   const sender = await registerUser(browser, 'layout-from');
   const { page } = sender;
@@ -57,7 +57,7 @@ test('страницы с данными на всех ширинах и в об
   await sendTransfer(page, recipient.email, '100');
 
   await page.goto('/history');
-  const detailsPath = await transferRow(page, /На счёт ·/)
+  const detailsPath = await transferRow(page, /Борис Т\./)
     .getByRole('link')
     .getAttribute('href');
   expect(detailsPath).not.toBeNull();
@@ -65,12 +65,12 @@ test('страницы с данными на всех ширинах и в об
   const main = page.getByRole('main');
   // Страница и то, чего дождаться перед измерением: без данных прокрутку не проверить.
   const pages: [path: string, ready: Locator][] = [
-    ['/', transferRow(page, /На счёт ·/)],
+    ['/', transferRow(page, /Борис Т\./)],
     ['/transfer', page.getByLabel('Почта получателя')],
-    ['/history', transferRow(page, /На счёт ·/)],
+    ['/history', transferRow(page, /Борис Т\./)],
     ['/history?tab=operations', main.getByRole('listitem').or(main.locator('tbody tr')).first()],
     [detailsPath ?? '', page.getByRole('button', { name: 'Вернуть перевод' })],
-    ['/notifications', page.getByText(/Перевод 100(\.0+)? RUB выполнен/)],
+    ['/notifications', page.getByText(/Перевод 100,00\s₽ выполнен/)],
     ['/deposit', page.getByLabel('Сумма, ₽')],
     ['/accounts/new', page.getByRole('button', { name: 'Открыть счёт' })],
   ];
@@ -103,7 +103,7 @@ test('страницы с данными на всех ширинах и в об
           .toHaveCount(desktop ? 1 : 0);
 
         await page.goto('/');
-        await expect(transferRow(page, /На счёт ·/)).toBeVisible();
+        await expect(transferRow(page, /Борис Т\./)).toBeVisible();
         await testInfo.attach(`главная ${String(width)} ${scheme}`, {
           body: await page.screenshot({ fullPage: true }),
           contentType: 'image/png',

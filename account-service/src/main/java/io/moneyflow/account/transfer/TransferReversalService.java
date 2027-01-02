@@ -101,7 +101,7 @@ public class TransferReversalService {
         }
 
         // Окно считается от проводки списания (она пишется в момент перевода, на секунды раньше COMPLETED в transfer-service).
-        Instant deadline = sent.getCreatedAt().plus(properties.window());
+        Instant deadline = properties.deadline(sent.getCreatedAt());
         if (clock.instant().isAfter(deadline)) {
             throw new ReversalWindowExpiredException(transferId, properties.window());
         }
