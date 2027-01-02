@@ -8,6 +8,7 @@ import { AccountOperations } from '../history/AccountOperations';
 import { TransferHistory } from '../history/TransferHistory';
 import { formatMoney } from '../lib/money';
 import { paths } from '../routes/paths';
+import { liveRefresh } from '../api/liveRefresh';
 import classes from './HistoryPage.module.css';
 import { usePageTitle } from './usePageTitle';
 
@@ -19,7 +20,7 @@ import { usePageTitle } from './usePageTitle';
 export function HistoryPage() {
   usePageTitle('История');
   const [searchParams, setSearchParams] = useSearchParams();
-  const accounts = useQuery(accountsQueryOptions);
+  const accounts = useQuery({ ...accountsQueryOptions, ...liveRefresh });
 
   // Адрес со счётом, но без вкладки, ведёт к операциям этого счёта.
   const tab =

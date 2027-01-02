@@ -9,6 +9,7 @@ import { useProfile } from '../api/profile';
 import { RecentTransfers } from '../history/RecentTransfers';
 import { useIsDesktop } from '../layout/useIsDesktop';
 import { paths } from '../routes/paths';
+import { liveRefresh } from '../api/liveRefresh';
 import classes from './HomePage.module.css';
 import { TransferForm } from './TransferPage';
 import { usePageTitle } from './usePageTitle';
@@ -42,7 +43,7 @@ export function HomePage() {
   usePageTitle('Главная');
   const isDesktop = useIsDesktop();
   const { email, firstName } = useProfile();
-  const accounts = useQuery(accountsQueryOptions);
+  const accounts = useQuery({ ...accountsQueryOptions, ...liveRefresh });
 
   const list = accounts.data ?? [];
   const labels = accountLabels(list);

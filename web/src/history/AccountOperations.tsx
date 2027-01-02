@@ -2,6 +2,7 @@ import { Button } from '@mantine/core';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { describeApiError } from '../api/errorMessages';
 import { ApiError } from '../api/errors';
+import { liveRefresh } from '../api/liveRefresh';
 import { transactionsQueryOptions } from '../api/transactions';
 import { useIsDesktop } from '../layout/useIsDesktop';
 import classes from './AccountOperations.module.css';
@@ -26,7 +27,10 @@ interface AccountOperationsProps {
 /** Операции одного счёта: загрузка, пусто, ошибка с повтором и подгрузка следующих страниц. */
 export function AccountOperations({ accountId, currency }: AccountOperationsProps) {
   const isDesktop = useIsDesktop();
-  const history = useInfiniteQuery(transactionsQueryOptions(accountId));
+  const history = useInfiniteQuery({
+    ...transactionsQueryOptions(accountId),
+    ...liveRefresh,
+  });
 
   if (history.isPending) {
     return <div role="status" aria-label="Загрузка операций" className={classes.skeleton} />;
